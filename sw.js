@@ -1,7 +1,7 @@
 /* شات متعدد — service worker
    بيجيب أحدث نسخة من الشبكة الأول، وبيخزن نسخة للطوارئ (لما النت يقطع).
    كل نشر بيغيّر CACHE فالكاش القديم بيتشال لوحده. */
-const CACHE = 'chatlab-2026-12-09-2130';
+const CACHE = 'chatlab-2026-12-09-2145';
 
 self.addEventListener('install', () => { self.skipWaiting(); });
 
