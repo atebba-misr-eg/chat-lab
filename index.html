@@ -152,6 +152,7 @@ textarea:focus,input:focus,select:focus{border-color:var(--acc2)}
   <div class="asrow" id="asRow"></div>
   <div class="crow">
     <button class="btn sm ghost" id="btnAddPersona" title="شخصية جديدة">＋</button>
+    <button class="btn sm ghost" id="btnBot" title="خلي الشخصية المختارة ترد">🤖</button>
     <textarea id="msgBox" rows="1" placeholder="اكتب رسالة..."></textarea>
     <button class="send" id="btnSend">➤</button>
   </div>
@@ -573,6 +574,7 @@ $('#btnSend').onclick=sendMsg;
 $('#btnTurnAll').onclick=turnAll;
 $('#btnNewChat').onclick=()=>{if(confirmNew()){chat={id:Date.now(),msgs:[]};save(C,chat);renderChat();}};
 $('#btnAddPersona').onclick=()=>openSettings('people');
+$('#btnBot').onclick=botReply;
 $('#msgBox').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();sendMsg();}});
 $('#msgBox').addEventListener('input',e=>{e.target.style.height='auto';e.target.style.height=Math.min(e.target.scrollHeight,120)+'px';});
 function confirmNew(){ if(!chat.msgs.length)return true; return window.confirm('تبدأ محادثة جديدة وتتمسح الرسائل اللي فاتت؟')===true; }
