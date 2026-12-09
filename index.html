@@ -257,6 +257,10 @@ async function fetchModels(prov){
   return (j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent'))
     .map(m=>m.name.replace('models/','')).filter(n=>!/embedding|aqa|imagen|veo|tts/i.test(n));
  }
+ if(prov==='openrouter'){
+  const kr=await fetch(cfg.base+'/key',{headers:{Authorization:'Bearer '+key}});
+  if(!kr.ok) throw new Error('المفتاح مرفوض ('+kr.status+')');
+ }
  const url=cfg.api==='anthropic'? cfg.base+'/v1/models' : (cfg.api==='cohere'? cfg.base+'/v1/models' : cfg.base+'/models');
  const hdrs=cfg.api==='anthropic'
   ? {'x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'}
