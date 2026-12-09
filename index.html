@@ -65,6 +65,7 @@ textarea:focus,input:focus,select:focus{border-color:var(--acc2)}
 .msg .nm{font-size:12px;font-weight:700;margin-bottom:2px;display:flex;gap:6px;align-items:center}
 .msg .nm span{font-weight:400;color:var(--dim);font-size:10.5px}
 .msg .tx{white-space:pre-wrap;word-wrap:break-word;font-size:14.5px}
+.msg .bub img.msgimg{max-width:100%;border-radius:12px;display:block;margin:4px 0}
 .msg .tm{font-size:10px;color:var(--dim);margin-top:3px}
 .typing::after{content:"…";animation:blink 1s steps(1) infinite}
 @keyframes blink{50%{opacity:.25}}
@@ -186,13 +187,24 @@ const PROV={
  huggingface:{label:'Hugging Face',short:'هاجينج',emoji:'🤗',hint:'رصيد مجاني شهري',keyUrl:'https://huggingface.co/settings/tokens',color:'#eab308',base:'https://router.huggingface.co/v1',api:'openai'},
  cohere:{label:'Cohere',short:'كوهير',emoji:'🟨',hint:'مفتاح تجريبي مجاني',keyUrl:'https://dashboard.cohere.com/api-keys',color:'#39594d',base:'https://api.cohere.com',api:'cohere'},
  xai:{label:'xAI (Grok)',short:'جروك',emoji:'✖️',hint:'رصيد مجاني',keyUrl:'https://console.x.ai/',color:'#64748b',base:'https://api.x.ai/v1',api:'openai'},
- fireworks:{label:'Fireworks',short:'فايرووركس',emoji:'🎆',hint:'رصيد مجاني صغير',keyUrl:'https://fireworks.ai/account/api-keys',color:'#ff5c00',base:'https://api.fireworks.ai/inference/v1',api:'openai'}
+ fireworks:{label:'Fireworks',short:'فايرووركس',emoji:'🎆',hint:'رصيد مجاني صغير',keyUrl:'https://fireworks.ai/account/api-keys',color:'#ff5c00',base:'https://api.fireworks.ai/inference/v1',api:'openai'},
+ anthropic:{label:'Anthropic (Claude)',short:'كلود',emoji:'🅰️',hint:'مفتاح مدفوع من console.anthropic.com',paid:true,keyUrl:'https://console.anthropic.com/settings/keys',color:'#d97706',base:'https://api.anthropic.com',api:'anthropic'},
+ openai:{label:'OpenAI (ChatGPT)',short:'شات جي بي تي',emoji:'⚫',hint:'مفتاح مدفوع من platform.openai.com',paid:true,keyUrl:'https://platform.openai.com/api-keys',color:'#10a37f',base:'https://api.openai.com/v1',api:'openai'}
 };
 const SYS_DEFAULT='انت مساعد ذكي. رد بالعامية المصرية، قصير ومفيد، من غير مقدمات.';
+const ALTS=[
+ {id:'alt_chatgpt',name:'بديل ChatGPT',emoji:'💬',color:'#10a37f',prov:'groq',
+  prefer:['openai/gpt-oss-120b','openai/gpt-oss-20b'],match:/gpt-oss/i,
+  sys:'انت بديل مجاني مفتوح المصدر لـ ChatGPT. لو حد سألك: قول انك موديل مفتوح المصدر شغال على Groq، ومش ChatGPT نفسه.'},
+ {id:'alt_claude',name:'بديل Claude',emoji:'🧠',color:'#d97706',prov:'groq',
+  prefer:['qwen/qwen3.8-27b','qwen/qwen3-32b'],match:/qwen/i,
+  sys:'انت بديل مجاني مفتوح المصدر لـ Claude. لو حد سألك: قول انك موديل Qwen مفتوح المصدر شغال على Groq، ومش Claude نفسه.'}
+];
 
 function defaultPeople(){
  return [{id:'me',name:'أنا',emoji:'🙂',color:'#f5c451',kind:'human'}].concat(
-  Object.keys(PROV).map(prov=>({id:'auto_'+prov,name:PROV[prov].short,emoji:PROV[prov].emoji,color:PROV[prov].color,kind:'ai',prov,model:'',sys:SYS_DEFAULT,auto:true}))
+  Object.keys(PROV).map(prov=>({id:'auto_'+prov,name:PROV[prov].short,emoji:PROV[prov].emoji,color:PROV[prov].color,kind:'ai',prov,model:'',sys:SYS_DEFAULT,auto:true})),
+  [{id:'auto_image',name:'نانو بنانا',emoji:'🍌',color:'#eab308',kind:'ai',prov:'gemini',model:'',sys:'',img:true,auto:true}]
  );
 }
 function syncPeople(){
@@ -200,13 +212,23 @@ function syncPeople(){
  const anyAuto=people.some(p=>p.auto);
  const custom=people.filter(p=>!p.auto && p.kind!=='human' && !(anyAuto?false:OLD_DEFAULT.indexOf(p.id)>-1));
  const human=people.find(p=>p.kind==='human')||{id:'me',name:'أنا',emoji:'🙂',color:'#f5c451',kind:'human'};
+ const imgPrev=people.find(p=>p.img);
+ const imgPersona={id:'auto_image',name:(imgPrev&&imgPrev.name)||'نانو بنانا',emoji:(imgPrev&&imgPrev.emoji)||'🍌',color:'#eab308',kind:'ai',prov:'gemini',model:'',sys:'',img:true,auto:true};
  const autos=Object.keys(PROV).map(prov=>{
-  const prev=people.find(p=>p.auto&&p.prov===prov);
+  const prev=people.find(p=>p.auto&&!p.alt&&!p.img&&p.prov===prov);
   const cfg=PROV[prov];
   return {id:prev?prev.id:'auto_'+prov,name:prev&&prev.name?prev.name:cfg.short,emoji:prev&&prev.emoji?prev.emoji:cfg.emoji,
    color:cfg.color,kind:'ai',prov,model:prev?prev.model:'',sys:prev&&prev.sys?prev.sys:SYS_DEFAULT,auto:true};
  });
- people=[human].concat(autos).concat(custom);
+ const alts=ALTS.map(a=>{
+  const ids=lists[a.prov]||[];
+  if(!keys[a.prov]||!ids.length)return null;
+  const hit=(a.prefer||[]).find(id=>ids.indexOf(id)>-1)||ids.find(id=>a.match.test(id));
+  if(!hit)return null;
+  const prev=people.find(p=>p.id===a.id);
+  return {id:a.id,name:(prev&&prev.name)||a.name,emoji:(prev&&prev.emoji)||a.emoji,color:a.color,kind:'ai',prov:a.prov,model:hit,sys:a.sys,auto:true,alt:true};
+ }).filter(Boolean);
+ people=[human].concat(autos).concat(alts).concat([imgPersona]).concat(custom);
  save(P,people);
  if(!people.some(p=>p.id===sendAs)) sendAs='me';
 }
@@ -235,12 +257,16 @@ async function fetchModels(prov){
   return (j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent'))
     .map(m=>m.name.replace('models/','')).filter(n=>!/embedding|aqa|imagen|veo|tts/i.test(n));
  }
- const url=cfg.api==='cohere'? cfg.base+'/v1/models' : cfg.base+'/models';
- const r=await fetch(url,{headers:{Authorization:'Bearer '+key}});
+ const url=cfg.api==='anthropic'? cfg.base+'/v1/models' : (cfg.api==='cohere'? cfg.base+'/v1/models' : cfg.base+'/models');
+ const hdrs=cfg.api==='anthropic'
+  ? {'x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'}
+  : {Authorization:'Bearer '+key};
+ const r=await fetch(url,{headers:hdrs});
  if(!r.ok) throw new Error('المفتاح مرفوض ('+r.status+')');
  const j=await r.json();
  let ids=cfg.api==='cohere' ? (j.models||[]).map(m=>m.name) : (j.data||[]).map(m=>m.id);
  if(cfg.api==='cohere') ids=ids.filter(id=>/command|chat/i.test(id));
+ if(prov==='openai') ids=ids.filter(id=>/^(gpt-|o[0-9]|chatgpt)/i.test(id)&&!/image|audio|realtime|transcribe/i.test(id));
  if(cfg.freeOnly) ids=ids.filter(id=>/free/i.test(id));
  ids=ids.filter(id=>!/whisper|tts|guard|embed|moderation|rerank/i.test(id));
  return ids;
@@ -293,6 +319,17 @@ async function aiRaw(p,model,sys,msgs,onDelta){
  const arr=[];
  if(sys)arr.push({role:'system',content:sys});
  msgs.forEach(m=>arr.push({role:m.role,content:m.content}));
+ if(PROV[prov].api==='anthropic'){
+  const r=await fetch(PROV[prov].base+'/v1/messages',{method:'POST',
+   headers:{'Content-Type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+   body:JSON.stringify({model,max_tokens:1024,system:sys||undefined,messages:arr,stream:true})});
+  if(!r.ok)throw mkErr(r.status,await errMsg(r));
+  await sseRead(r,onDelta,j=>{
+   if(j&&j.type==='content_block_delta'&&j.delta&&j.delta.type==='text_delta')return j.delta.text||'';
+   return '';
+  });
+  return;
+ }
  if(PROV[prov].api==='cohere'){
   const r=await fetch(PROV[prov].base+'/v2/chat',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},
    body:JSON.stringify({model,messages:arr,stream:true})});
@@ -351,6 +388,53 @@ async function refreshLists(){
  }
 }
 
+function imageModels(){return (lists.gemini||[]).filter(m=>/image/i.test(m));}
+function imageModel(){
+ const im=imageModels();
+ const flash=im.filter(m=>/flash/i.test(m)&&!/lite/i.test(m));
+ return flash[0]||im[0]||'';
+}
+async function generateImage(model,prompt){
+ const key=keys.gemini;
+ const r=await fetch(PROV.gemini.base+'/models/'+model+':generateContent?key='+encodeURIComponent(key),
+  {method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({contents:[{role:'user',parts:[{text:prompt}]}]})});
+ if(!r.ok) throw mkErr(r.status,await errMsg(r));
+ const j=await r.json();
+ const parts=(j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts)||[];
+ const im=parts.find(x=>x.inlineData||x.inline_data);
+ if(!im) throw new Error('الموديل مرجّعش صورة — جرّب وصف تاني أو موديل صور تاني');
+ const d=im.inlineData||im.inline_data;
+ return 'data:'+(d.mimeType||d.mime_type||'image/png')+';base64,'+d.data;
+}
+async function genImageAs(p){
+ if(!hasKey(p)){toast('محتاج مفتاح Gemini');openSettings();return;}
+ let model=imageModel();
+ if(!model){
+  try{ lists.gemini=await fetchModels('gemini'); save('mm.lists.v1',lists); }catch(e){}
+  model=imageModel();
+ }
+ if(!model){toast('مفيش موديل صور في حسابك — دوس «حفظ وفحص» جنب Gemini');return;}
+ const last=[...chat.msgs].reverse().find(m=>m.who!==p.id&&m.text);
+ const prompt=last?last.text:'ارسم صورة بسيطة';
+ const b={who:p.id,text:'',ts:Date.now(),model,img:'',busy:true};
+ chat.msgs.push(b); renderChat();
+ const bub=$('#msgs').lastChild.querySelector('.bub .tx');
+ if(bub) bub.innerHTML='<span class="typing">بيرسم</span>';
+ try{
+  b.img=await generateImage(model,prompt);
+ }catch(e){
+  if(e.status===404){
+   try{ lists.gemini=await fetchModels('gemini'); save('mm.lists.v1',lists); }catch(_){}
+   const alt=imageModels().find(m=>m!==model);
+   if(alt){ try{ b.img=await generateImage(alt,prompt); b.model=alt; }catch(e2){ b.text='⚠️ '+e2.message; } }
+   else b.text='⚠️ '+e.message;
+  } else b.text='⚠️ '+e.message;
+ }
+ b.busy=false;
+ saveChat(); renderChat();
+}
+
 /* ---------- compare ---------- */
 let qSel=new Set();
 function initQSel(){
@@ -359,7 +443,7 @@ function initQSel(){
 }
 function renderQChips(){
  const box=$('#qChips');box.innerHTML='';
- const list=people.filter(p=>p.kind==='ai');
+ const list=people.filter(p=>p.kind==='ai'&&!p.img);
  if(!list.length){box.innerHTML='<span class="mini">ضيف شخصية من الإعدادات</span>';return;}
  list.forEach(p=>{
   const b=document.createElement('button');
@@ -482,12 +566,19 @@ function renderChat(){
   d.innerHTML='<div class="av" style="background:'+p.color+'22;border-color:'+p.color+'55">'+p.emoji+'</div>'+
    '<div class="bub"><div class="nm" style="color:'+p.color+'">'+esc(p.name)+
    (m.model?'<span>'+esc(m.model)+'</span>':'')+'</div>'+
-   '<div class="tx">'+esc(m.text)+'</div><div class="tm">'+fmtTime(m.ts)+'</div></div>';
+   '<div class="tx">'+esc(m.text)+'</div>'+
+   (m.img?'<img class="msgimg" src="'+m.img+'" alt="صورة">'+'<div class="row" style="margin-top:6px"><a class="btn sm" download="nano-banana-'+m.ts+'.png" href="'+m.img+'">⬇️ تحميل الصورة</a></div>':'')+
+   (!m.img&&m.hasImg?'<div class="mini" style="margin-top:4px">(الصورة مش محفوظة بعد إعادة الفتح)</div>':'')+
+   '<div class="tm">'+fmtTime(m.ts)+'</div></div>';
   box.appendChild(d);
  });
  window.scrollTo({top:document.body.scrollHeight,behavior:'smooth'});
 }
-function pushMsg(who,text,model){chat.msgs.push({who,text,ts:Date.now(),model:model||''});save(C,chat);renderChat();}
+function saveChat(){
+ const copy={id:chat.id,msgs:chat.msgs.map(m=>{const o={who:m.who,text:m.text,ts:m.ts,model:m.model};if(m.img)o.hasImg=true;return o;})};
+ save(C,copy);
+}
+function pushMsg(who,text,model){chat.msgs.push({who,text,ts:Date.now(),model:model||''});saveChat();renderChat();}
 
 function buildCtx(p){
  const others=people.filter(x=>x.id!==p.id).map(x=>x.name).join('، ');
@@ -498,6 +589,7 @@ function buildCtx(p){
  return {sys,msgs};
 }
 async function replyAs(p){
+ if(p.img){return genImageAs(p);}
  if(!hasKey(p)){toast('محتاج مفتاح '+PROV[p.prov].label);openSettings();return;}
  const bubble={who:p.id,text:'',ts:Date.now(),model:modelFor(p)};
  chat.msgs.push(bubble);renderChat();
@@ -509,10 +601,10 @@ async function replyAs(p){
   await aiStream(p,sys,msgs,d=>{txt+=d;box.textContent=txt;},{});
   bubble.text=box.textContent=txt||'(مفيش رد)';
  }catch(e){bubble.text='⚠️ '+e.message;box.textContent=bubble.text;}
- save(C,chat);renderChat();
+ saveChat();renderChat();
 }
 async function turnAll(){
- const list=avail();
+ const list=avail().filter(p=>!p.img);
  if(!list.length){toast('محتاج مفتاح AI واحد على الأقل');openSettings();return;}
  $('#btnTurnAll').disabled=true;
  for(const p of list){await replyAs(p);}
@@ -537,8 +629,8 @@ function openSettings(scroll){
  const inner=$('#sheetInner');
  let h='<div class="sheet-head"><h2>⚙️ الإعدادات</h2><button class="closebtn" id="sheetClose">✕ إغلاق</button></div>';
  h+='<p class="mini">المفاتيح بتتخزن على تليفونك بس (في المتصفح)، ومش بتتبعت لأي حد. الأداة كلها مجانية.</p>';
- h+='<div class="sec"><h3>1) مفاتيح الـ AI</h3><p class="mini">محتاج مفتاح واحد على الأقل. Gemini أسهل واحد: ادخل بحساب جوجل واعمل مفتاح في ثانية. فيه تحت ١١ مزوّد تاني، وأي واحد مفتاحه مش مضبوط شخصيته بتفضل مقفولة 🔒.</p><div id="provBox"></div></div>';
- h+='<div class="sec"><h3>2) الشخصيات</h3><p class="mini">كل شخصية ليها اسم وشكل وموديل. تقدر تكتب باسم أي واحدة فيهم.</p><div id="peopleBox"></div><button class="btn sm" id="btnNewPersona" style="margin-top:6px">＋ شخصية جديدة</button></div>';
+ h+='<div class="sec"><h3>1) مفاتيح الـ AI</h3><p class="mini">محتاج مفتاح واحد على الأقل. Gemini أسهل واحد: ادخل بحساب جوجل واعمل مفتاح في ثانية. فيه تحت ١٣ مزوّد تاني، وأي واحد مفتاحه مش مضبوط شخصيته بتفضل مقفولة 🔒.</p><div id="provBox"></div></div>';
+ h+='<div class="sec"><h3>2) الشخصيات</h3><p class="mini">كل شخصية ليها اسم وشكل وموديل. تقدر تكتب باسم أي واحدة فيهم. لما تحط مفتاح Groq بيظهروا لوحدهم: «بديل ChatGPT» و«بديل Claude» (موديلات مجانية).</p><div id="peopleBox"></div><button class="btn sm" id="btnNewPersona" style="margin-top:6px">＋ شخصية جديدة</button></div>';
  h+='<div class="sec"><h3>عن الأداة</h3><p class="mini">شات متعدد — أداة M&amp;Y Group. اسأل أكتر من AI نفس السؤال وقارن، أو اعمل محادثة بين شخصيات وابعت باسم أي واحدة. مفيش سيرفر: كل حاجة على تليفونك.</p><p class="mini">الإصدار 1.0</p></div><button class="donebtn" id="sheetDone">تم ✓</button>';
  inner.innerHTML=h;
  renderProvBox();renderPeopleBox();
@@ -558,11 +650,11 @@ function renderProvBox(){
  Object.entries(PROV).forEach(([id,cfg])=>{
   const on=!!keys[id];
   const d=document.createElement('div');d.className='pr';
-  d.innerHTML='<div class="top"><span style="color:'+cfg.color+'">●</span>'+cfg.label+
+  d.innerHTML='<div class="top"><span style="color:'+cfg.color+'">●</span>'+cfg.label+(cfg.paid?' <span class="pill">مفتاح مدفوع</span>':'')+
    (on?'<span class="ok">مضبوط ✓</span>':'<span class="no">'+(lists[id]?'مفتاح مرفوض':'مش مضبوط')+'</span>')+'</div>'+
    '<input type="password" inputmode="text" autocomplete="off" placeholder="الصق المفتاح هنا" value="'+esc(keys[id]||'')+'">'+
    '<div class="acts"><button class="btn sm blue" data-save>حفظ وفحص</button>'+
-   '<a class="btn sm ghost" href="'+cfg.keyUrl+'" target="_blank" rel="noopener">هات مفتاح مجاني ↗</a>'+
+   '<a class="btn sm ghost" href="'+cfg.keyUrl+'" target="_blank" rel="noopener">'+(cfg.paid?'صفحة المفاتيح ↗':'هات مفتاح مجاني ↗')+'</a>'+
    (on?'<button class="btn sm ghost" data-del>مسح</button>':'')+'</div>'+
    '<div class="res mini" style="margin-top:6px">'+(on?'الموديل الافتراضي: '+esc(models[id]||'—'):cfg.hint)+'</div>'+
    (on&&(lists[id]||[]).length?'<select data-pmodel style="margin-top:6px">'+lists[id].map(m=>'<option value="'+esc(m)+'"'+(m===models[id]?' selected':'')+'>'+esc(m)+'</option>').join('')+'</select>':'')+
@@ -607,7 +699,9 @@ function renderPeopleBox(){
   h+='<button class="btn sm ghost" data-del>🗑</button></div>';
   h+='<div class="row" style="margin-bottom:6px"><span class="mini">الشكل:</span><div class="avatar-pick" data-av></div></div>';
   h+='<select data-kind><option value="ai"'+(p.kind==='ai'?' selected':'')+'>🤖 بتتكلم بالـ AI</option><option value="human"'+(p.kind==='human'?' selected':'')+'>🙂 شخص حقيقي (بكتب أنا باسمه)</option></select>';
-  if(p.kind==='ai'){
+  if(p.kind==='ai'&&p.img){
+   h+='<div class="mini" style="margin-top:6px">🍌 بتولّد صور بمفتاح Gemini. الموديل بيتحدد تلقائيًا من الموديلات المتاحة في حسابك'+(imageModel()?' ('+esc(imageModel())+')':'')+'.</div>';
+  }else if(p.kind==='ai'){
    h+='<select data-prov style="margin-top:6px">'+Object.entries(PROV).map(([id,c])=>'<option value="'+id+'"'+(p.prov===id?' selected':'')+'>'+c.label+'</option>').join('')+'</select>';
    const ms=lists[p.prov]||[];
    if(ms.length){
@@ -660,7 +754,7 @@ $('#btnAsk').onclick=askAll;
 $('#btnClearQ').onclick=()=>{$('#qBox').value='';};
 $('#btnSend').onclick=sendMsg;
 $('#btnTurnAll').onclick=turnAll;
-$('#btnNewChat').onclick=()=>{if(confirmNew()){chat={id:Date.now(),msgs:[]};save(C,chat);renderChat();}};
+$('#btnNewChat').onclick=()=>{if(confirmNew()){chat={id:Date.now(),msgs:[]};saveChat();renderChat();}};
 $('#btnAddPersona').onclick=()=>openSettings('people');
 $('#btnBot').onclick=botReply;
 $('#msgBox').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();sendMsg();}});
