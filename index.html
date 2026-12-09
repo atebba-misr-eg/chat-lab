@@ -143,6 +143,7 @@ textarea:focus,input:focus,select:focus{border-color:var(--acc2)}
         <button class="btn primary" id="btnAsk">🚀 اسأل الكل</button>
         <button class="btn ghost sm" id="btnClearQ">مسح</button>
         <button class="btn ghost sm" id="btnShareCmp">📤 شارك المقارنة</button>
+        <button class="btn ghost sm" id="btnWaCmp">💬 اسأل انستنكت (واتساب)</button>
       </div>
     </div>
     <div id="answers"></div>
@@ -161,6 +162,10 @@ textarea:focus,input:focus,select:focus{border-color:var(--acc2)}
           <button class="btn sm ghost" id="btnShareChat">📤 شارك المحادثة</button>
           <button class="btn sm ghost" id="btnNewChat">＋</button>
         </div>
+      </div>
+      <div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap">
+        <button class="btn sm ghost" id="btnWaAsk">💬 اسأل انستنكت (واتساب)</button>
+        <button class="btn sm ghost" id="btnWaAll">📨 ابعت المحادثة (واتساب)</button>
       </div>
     </div>
     <div id="msgs"></div>
@@ -183,7 +188,7 @@ textarea:focus,input:focus,select:focus{border-color:var(--acc2)}
 <div class="toast" id="toast"></div>
 <script>
 /* ---------- storage ---------- */
-const BUILD='2026-12-09-2225';
+const BUILD='2026-12-09-2315';
 const K='mm.keys.v1', M='mm.models.v1', P='mm.people.v1', C='mm.chat.v1', Q='mm.cmp.v1';
 const load=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
 const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
@@ -932,6 +937,9 @@ $('#sheet').onclick=e=>{if(e.target.id==='sheet')closeSettings();};
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSettings();});
 $('#btnAsk').onclick=askAll;
 $('#btnShareChat').onclick=shareChat;
+$('#btnWaAsk').onclick=askWa;
+$('#btnWaAll').onclick=sendAllWa;
+$('#btnWaCmp').onclick=cmpWa;
 $('#btnShareCmp').onclick=shareCmp;
 $('#btnClearQ').onclick=()=>{$('#qBox').value='';};
 $('#btnSend').onclick=sendMsg;
@@ -1078,6 +1086,40 @@ async function shareText(txt,fallbackMsg){
  }catch(e){ toast('مش عارف أنسخ — جرّب من متصفح تاني'); }
 }
 function shareChat(){ shareText(buildChatText(),'مفيش رسائل تشاركها'); }
+/* ---------- جسر واتساب: بيبعت النص لشات انستنكت على واتساب ---------- */
+const WA_NUMBER='16506401551';
+const WA_MAX=2000;
+function waText(txt){
+ let t=scrub(String(txt==null?'':txt)).trim();
+ if(t.length>WA_MAX) t='…'+t.slice(t.length-WA_MAX);
+ return t;
+}
+function waLink(txt){
+ return 'https://wa.me/'+WA_NUMBER+'?text='+encodeURIComponent(waText(txt));
+}
+function openWa(txt,emptyMsg){
+ const t=waText(txt);
+ if(!t){toast(emptyMsg||'مفيش حاجة تتبعت');return;}
+ const url='https://wa.me/'+WA_NUMBER+'?text='+encodeURIComponent(t);
+ let w=null;
+ try{ w=window.open(url,'_blank'); }catch(e){}
+ if(!w){ try{ location.href=url; }catch(e){} }
+}
+function lastHumanText(){
+ const h=people.find(p=>p.kind==='human');
+ const own=chat.msgs.filter(m=>h&&m.who===h.id&&m.text);
+ return own.length?own[own.length-1].text:'';
+}
+function askWa(){
+ const typed=$('#msgBox')?$('#msgBox').value.trim():'';
+ openWa(typed||lastHumanText(),'اكتب سؤالك الأول في الشريط اللي تحت');
+}
+function sendAllWa(){ openWa(buildChatText(),'مفيش محادثة تتبعت'); }
+function cmpWa(){
+ const r=(cmpRounds&&cmpRounds[0])||null;
+ const typed=$('#qBox')?$('#qBox').value.trim():'';
+ openWa(r?buildCmpText():(typed||''),'لسه مفيش مقارنة تتبعت');
+}
 function shareCmp(){ shareText(buildCmpText(),'لسه مفيش مقارنة تشاركها'); }
 function init(){
  scanKeys();
