@@ -225,18 +225,17 @@ async function fetchModels(prov){
  return ids;
 }
 function pickDefault(prov,ids){
- const pref={
-  gemini:['gemini-2.5-flash','gemini-2.0-flash','gemini-2.5-flash-lite','gemini-flash-latest'],
-  groq:['llama-3.3-70b-versatile','llama-3.1-8b-instant','openai/gpt-oss-120b'],
-  openrouter:['meta-llama/llama-3.3-70b-instruct:free','deepseek/deepseek-chat-v3-0324:free','qwen/qwen3-235b-a22b:free'],
-  mistral:['mistral-small-latest','open-mistral-nemo','mistral-large-latest'],
-  cerebras:['llama-3.3-70b','llama3.1-8b','gpt-oss-120b']
- }[prov]||[];
- for(const p of pref) if(ids.includes(p)) return p;
- for(const p of pref){const f=ids.find(i=>i.startsWith(p));if(f)return f;}
- return ids[0]||'';
+ ids=(ids||[]).filter(Boolean);
+ if(!ids.length)return '';
+ const junk=/(embed|embedding|aqa|imagen|veo|tts|whisper|guard|moderation|rerank)/i;
+ const pool=ids.filter(s=>!junk.test(s));
+ const flash=pool.filter(s=>/flash/i.test(s));
+ const cleanFlash=flash.filter(s=>!/(lite|preview|exp|thinking|image|audio)/i.test(s));
+ if(cleanFlash.length)return cleanFlash[0];
+ if(flash.length)return flash[0];
+ const light=pool.filter(s=>!/(pro|ultra|large|max|reasoning)/i.test(s));
+ return light[0]||pool[0]||ids[0];
 }
-
 async function sseRead(res,onDelta,extract){
  if(!res.body||!res.body.getReader){
   const txt=await res.text();
@@ -254,15 +253,17 @@ async function sseRead(res,onDelta,extract){
   }}
 }
 
-async function aiStream(p,sys,msgs,onDelta,signal){
- const prov=p.prov,key=keys[prov];if(!key)throw new Error('مفيش مفتاح لـ '+PROV[prov].label);
- const model=modelFor(p);if(!model)throw new Error('اختار موديل لـ '+PROV[prov].label+' من الإعدادات');
+function mkErr(status,msg){const e=new Error(msg);e.status=status;return e;}
+
+async function aiRaw(p,model,sys,msgs,onDelta){
+ const prov=p.prov,key=keys[prov];if(!key)throw mkErr(401,'مفيش مفتاح لـ '+PROV[prov].label);
+ if(!model)throw mkErr(400,'اختار موديل لـ '+PROV[prov].label+' من الإعدادات');
  if(prov==='gemini'){
   const body={contents:msgs.map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]}))};
   if(sys)body.systemInstruction={parts:[{text:sys}]};
   const r=await fetch(PROV.gemini.base+'/models/'+model+':streamGenerateContent?alt=sse&key='+encodeURIComponent(key),
-   {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal});
-  if(!r.ok)throw new Error(await errMsg(r));
+   {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  if(!r.ok)throw mkErr(r.status,await errMsg(r));
   await sseRead(r,onDelta,j=>(j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts||[]).map(x=>x.text||'').join(''));
   return;
  }
@@ -272,8 +273,8 @@ async function aiStream(p,sys,msgs,onDelta,signal){
  const headers={'Content-Type':'application/json',Authorization:'Bearer '+key};
  if(prov==='openrouter'){headers['HTTP-Referer']=location.origin;headers['X-Title']='Chat Motadaded';}
  const r=await fetch(PROV[prov].base+'/chat/completions',{method:'POST',headers,
-  body:JSON.stringify({model,messages:arr,stream:true,temperature:0.7}),signal});
- if(!r.ok)throw new Error(await errMsg(r));
+  body:JSON.stringify({model,messages:arr,stream:true,temperature:0.7})});
+ if(!r.ok)throw mkErr(r.status,await errMsg(r));
  await sseRead(r,onDelta,j=>{const c=j.choices&&j.choices[0];return (c&&c.delta&&c.delta.content)||'';});
 }
 async function errMsg(r){
@@ -284,6 +285,37 @@ async function errMsg(r){
  if(r.status===429)return 'خلصت الحصة المجانية دلوقتي، جرّب تاني بعد شوية';
  if(r.status===404)return 'الموديل مش موجود — اختار موديل تاني من الإعدادات';
  return 'خطأ '+r.status+': '+m;
+}
+
+async function aiStream(p,sys,msgs,onDelta){
+ let model=modelFor(p),lastErr=null;
+ for(let attempt=0;attempt<3;attempt++){
+  try{ await aiRaw(p,model,sys,msgs,onDelta); if(p.model!==model){p.model=model;save(P,people);} return; }
+  catch(e){
+   lastErr=e;
+   if(e.status!==404) throw e;
+   let ids=[];
+   try{ ids=await fetchModels(p.prov); }catch(_){ ids=lists[p.prov]||[]; }
+   if(ids.length){ lists[p.prov]=ids; save('mm.lists.v1',lists); }
+   const next=pickDefault(p.prov,ids.filter(m=>m!==model));
+   if(!next) throw e;
+   model=next; models[p.prov]=next; save(M,models); p.model=next; save(P,people);
+  }
+ }
+ throw lastErr;
+}
+
+async function refreshLists(){
+ for(const prov of Object.keys(PROV)){
+  if(!keys[prov]) continue;
+  try{
+   const ids=await fetchModels(prov);
+   if(!ids.length) continue;
+   lists[prov]=ids;
+   if(!ids.includes(models[prov])) models[prov]=pickDefault(prov,ids);
+   save('mm.lists.v1',lists); save(M,models);
+  }catch(e){}
+ }
 }
 
 /* ---------- compare ---------- */
@@ -354,6 +386,7 @@ async function askOne(q,whoId,el,round){
   await aiStream(p,p.sys||SYS_DEFAULT,[{role:'user',content:q}],d=>{txt+=d;body.textContent=txt;},{});
   if(target){target.text=txt;target.ms=performance.now()-t0;save(Q,cmpRounds);}
   body.textContent=txt||'(مفيش رد)';
+  const tg=el.querySelector('.tag'); if(tg&&modelFor(p)) tg.textContent=modelFor(p);
  }catch(e){
   body.innerHTML='<span class="err">'+esc(e.message||'حصل خطأ')+'</span>';
  }
@@ -490,7 +523,9 @@ function renderProvBox(){
    '<div class="acts"><button class="btn sm blue" data-save>حفظ وفحص</button>'+
    '<a class="btn sm ghost" href="'+cfg.keyUrl+'" target="_blank" rel="noopener">هات مفتاح مجاني ↗</a>'+
    (on?'<button class="btn sm ghost" data-del>مسح</button>':'')+'</div>'+
-   '<div class="res mini" style="margin-top:6px">'+(on?'الموديل الافتراضي: '+esc(models[id]||'—'):cfg.hint)+'</div>';
+   '<div class="res mini" style="margin-top:6px">'+(on?'الموديل الافتراضي: '+esc(models[id]||'—'):cfg.hint)+'</div>'+
+   (on&&(lists[id]||[]).length?'<select data-pmodel style="margin-top:6px">'+lists[id].map(m=>'<option value="'+esc(m)+'"'+(m===models[id]?' selected':'')+'>'+esc(m)+'</option>').join('')+'</select>':'')+
+   (on&&(lists[id]||[]).length?'<div class="mini" style="margin-top:4px">'+lists[id].length+' موديل متاح — غيّر من القائمة لو عايز</div>':'');
   const inp=d.querySelector('input');
   d.querySelector('[data-save]').onclick=async()=>{
    const v=inp.value.trim();
@@ -509,6 +544,9 @@ function renderProvBox(){
     d.querySelector('.res').innerHTML='<span class="err">'+esc(e.message||'المفتاح مش شغال')+'</span>';
    }
   };
+  const psel=d.querySelector('[data-pmodel]');
+  if(psel)psel.onchange=e=>{models[id]=e.target.value;save(M,models);toast('الموديل الافتراضي بقى: '+e.target.value);
+   const rr=d.querySelector('.res');if(rr)rr.textContent='الموديل الافتراضي: '+e.target.value;};
   const del=d.querySelector('[data-del]');
   if(del)del.onclick=()=>{delete keys[id];delete lists[id];save(K,keys);save('mm.lists.v1',lists);renderProvBox();renderQChips();renderPeopleBox();};
   box.appendChild(d);
@@ -592,6 +630,7 @@ function init(){
  initQSel();
  renderQChips();renderCompare();renderAsRow();updateComposer();renderChat();
  if(!Object.keys(keys).length){ setTimeout(()=>openSettings(),400); }
+ else { setTimeout(()=>{refreshLists();},600); }
 }
 init();
 </script>
