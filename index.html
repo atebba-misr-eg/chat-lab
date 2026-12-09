@@ -33,6 +33,7 @@ a{color:var(--acc2)}
 .tabs{display:flex;gap:6px;padding:10px 12px 0}
 .updbar{margin:8px 12px 0;padding:9px 12px;border-radius:12px;background:#0e2a3f;border:1px solid #1d4ed8;color:#dbeafe;font-size:13px;display:flex;align-items:center;gap:8px;justify-content:space-between}
 .updbar.warn{background:#3b1d1d;border-color:#b91c1c;color:#fecaca}
+.updbar.col{flex-direction:column;align-items:stretch;gap:8px;line-height:1.5}
 .errbar{margin:8px 12px 0;padding:8px 12px;border-radius:10px;background:#3b1d1d;border:1px solid #b91c1c;color:#fecaca;font-size:12px;white-space:pre-wrap}
 .tab{flex:1;padding:9px 4px;border-radius:12px;background:var(--card);border:1px solid var(--line);color:var(--dim);font-weight:600;font-size:14px}
 .tab.on{background:linear-gradient(135deg,#1d4ed8,#0ea5e9);color:#fff;border-color:transparent}
@@ -120,7 +121,7 @@ textarea:focus,input:focus,select:focus{border-color:var(--acc2)}
 </header>
 
 <div id="updBar" class="updbar" style="display:none">فيه نسخة جديدة من الأداة <button class="btn sm blue" id="btnUpd2">تحديث دلوقتي</button></div>
-<div id="keysBar" class="updbar warn" style="display:none">مفيش مفاتيح محفوظة على الجهاز — <button class="btn sm blue" id="btnKeys">حط مفتاحك</button></div>
+<div id="keysBar" class="updbar warn col" style="display:none"><span>مفيش مفاتيح محفوظة فى النسخة دى. المفاتيح بتتحفظ فى المتصفح أو النسخة اللى بتلزق فيها بس، فلو لزقتهم فى سفارى هتلاقى النسخة المثبتة فاضية.</span><button class="btn sm blue" id="btnKeys">افتح الإعدادات</button></div>
 <div class="tabs">
   <button class="tab on" data-view="compare">⚖️ مقارنة</button>
   <button class="tab" data-view="chat">💬 محادثة</button>
@@ -176,12 +177,13 @@ textarea:focus,input:focus,select:focus{border-color:var(--acc2)}
 <div class="toast" id="toast"></div>
 <script>
 /* ---------- storage ---------- */
-const BUILD='2026-12-09-2115';
+const BUILD='2026-12-09-2120';
 const K='mm.keys.v1', M='mm.models.v1', P='mm.people.v1', C='mm.chat.v1', Q='mm.cmp.v1';
 const load=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
 const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
-let keys=load(K,{}), models=load(M,{}), cmpRounds=load(Q,[]);
-let people=load(P,null), chat=load(C,null);
+const loadAny=(cur,legacy,d)=>{const v=load(cur,null);if(v!==null)return v;for(const l of legacy){const x=load(l,null);if(x!==null){save(cur,x);return x;}}return d;};
+let keys=loadAny(K,['mm.keys','keys.v1','chatlab.keys'],{}), models=loadAny(M,['mm.models','models.v1'],{}), cmpRounds=load(Q,[]);
+let people=loadAny(P,['mm.people','people.v1'],null), chat=loadAny(C,['mm.chat','chat.v1'],null);
 
 const PROV={
  gemini:{label:'Gemini (Google)',short:'جيميني',emoji:'🟦',hint:'مجاني من Google AI Studio',keyUrl:'https://aistudio.google.com/apikey',color:'#4285f4',base:'https://generativelanguage.googleapis.com/v1beta',api:'gemini'},
@@ -420,6 +422,7 @@ async function refreshLists(){
    save('mm.lists.v1',lists); save(M,models);
   }catch(e){}
  }
+ try{ syncPeople(); renderAsRow(); renderQChips(); updateComposer(); renderChat(); }catch(e){}
 }
 
 function imageModels(){return (lists.gemini||[]).filter(m=>/image/i.test(m));}
@@ -665,11 +668,13 @@ function openSettings(scroll){
  h+='<p class="mini">المفاتيح بتتخزن على تليفونك بس (في المتصفح)، ومش بتتبعت لأي حد. الأداة كلها مجانية.</p>';
  h+='<div class="sec"><h3>1) مفاتيح الـ AI</h3><p class="mini">محتاج مفتاح واحد على الأقل. Gemini أسهل واحد: ادخل بحساب جوجل واعمل مفتاح في ثانية. فيه تحت ١٣ مزوّد تاني، وأي واحد مفتاحه مش مضبوط شخصيته بتفضل مقفولة 🔒.</p><div id="provBox"></div></div>';
  h+='<div class="sec"><h3>2) الشخصيات</h3><p class="mini">كل شخصية ليها اسم وشكل وموديل. تقدر تكتب باسم أي واحدة فيهم. لما تحط مفتاح Groq بيظهروا لوحدهم: «بديل ChatGPT» و«بديل Claude» (موديلات مجانية). وشخصية «انستنكت» بتظهر لوحدها لما يبقى عندك مفتاح Groq أو OpenRouter، وتقدر تغيّر موديلها من هنا.</p><div id="peopleBox"></div><button class="btn sm" id="btnNewPersona" style="margin-top:6px">＋ شخصية جديدة</button></div>';
- h+='<div class="sec"><h3>عن الأداة</h3><p class="mini">شات متعدد — أداة M&amp;Y Group. اسأل أكتر من AI نفس السؤال وقارن، أو اعمل محادثة بين شخصيات وابعت باسم أي واحدة. مفيش سيرفر: كل حاجة على تليفونك.</p><p class="mini">الإصدار 1.0</p></div><button class="donebtn" id="sheetDone">تم ✓</button>';
+ h+='<div class="sec"><h3>عن الأداة</h3><p class="mini">شات متعدد — أداة M&amp;Y Group. اسأل أكتر من AI نفس السؤال وقارن، أو اعمل محادثة بين شخصيات وابعت باسم أي واحدة. مفيش سيرفر: كل حاجة على تليفونك.</p><p class="mini">الإصدار 1.0</p></div><div class="sec"><h3>3) نقل المفاتيح بين سفارى والنسخة المثبتة</h3><p class="mini">المفاتيح بتتحفظ جوه المتصفح أو النسخة اللى بتلزق فيها. لو لزقتهم فى سفارى والنسخة المثبتة فاضية، دوس «نسخ المفاتيح» فى سفارى، وبعدها افتح النسخة المثبتة ودوس «لصق المفاتيح».</p><div class="row" style="gap:8px;margin-bottom:8px"><button class="btn sm blue" id="btnExportKeys">نسخ المفاتيح</button><button class="btn sm" id="btnImportKeys">لصق المفاتيح</button></div><textarea id="keysIO" rows="3" placeholder="نص المفاتيح هيظهر هنا (أو الصقه هنا)" style="min-height:70px;font-size:12px"></textarea><div class="mini" id="keysIOMsg" style="margin-top:6px"></div></div><button class="donebtn" id="sheetDone">تم ✓</button>';
  inner.innerHTML=h;
  renderProvBox();renderPeopleBox();
  $('#sheetClose').onclick=closeSettings;
  $('#sheetDone').onclick=closeSettings;
+ const be=$('#btnExportKeys'); if(be)be.onclick=exportKeys;
+ const bi=$('#btnImportKeys'); if(bi)bi.onclick=importKeys;
  $('#btnNewPersona').onclick=()=>{
   people.push({id:uid('p'),name:'شخصية '+(people.length+1),emoji:'🎭',color:'#0ea5e9',kind:'ai',prov:firstProvWithKey()||'gemini',model:'',sys:SYS_DEFAULT});
   save(P,people);renderPeopleBox();renderAsRow();renderQChips();
@@ -816,6 +821,28 @@ async function checkBuild(){
   const m=t.match(/const BUILD='([^']+)'/);
   if(m&&m[1]&&m[1]!==BUILD){ const b=$('#updBar'); if(b)b.style.display='flex'; }
  }catch(e){}
+}
+function exportKeys(){
+ const payload=JSON.stringify({v:1,keys:keys,models:models});
+ const ta=$('#keysIO'); if(ta){ta.value=payload;}
+ const done=()=>{const m=$('#keysIOMsg'); if(m)m.textContent='نص المفاتيح جاهز فوق — انسخه والصقه فى النسخة التانية.'; toast('المفاتيح اتنسخت');};
+ if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(payload).then(done).catch(()=>{ if(ta){ta.focus();ta.select();} const m=$('#keysIOMsg'); if(m)m.textContent='انسخ النص من الخانة اللي فوق.'; }); }
+ else { if(ta){ta.focus();ta.select();} const m=$('#keysIOMsg'); if(m)m.textContent='انسخ النص من الخانة اللي فوق.'; }
+}
+async function importKeys(){
+ const ta=$('#keysIO'); const msg=$('#keysIOMsg');
+ let txt=((ta&&ta.value)||'').trim();
+ if(!txt&&navigator.clipboard&&navigator.clipboard.readText){ try{ txt=((await navigator.clipboard.readText())||'').trim(); if(ta&&txt)ta.value=txt; }catch(e){} }
+ if(!txt){ toast('الصق نص المفاتيح الأول'); if(msg)msg.textContent='الصق نص المفاتيح في الخانة فوق الأول.'; return; }
+ let added=0;
+ try{ const j=JSON.parse(txt); if(j&&j.keys&&typeof j.keys==='object'){ Object.keys(j.keys).forEach(k=>{ if(PROV[k]&&j.keys[k]){keys[k]=String(j.keys[k]).trim();added++;} }); if(j.models&&typeof j.models==='object')Object.assign(models,j.models); } }catch(e){}
+ if(!added){ txt.split(/[\n,;]+/).forEach(line=>{ const m=line.match(/^\s*([a-z]+)\s*[=:]\s*(\S+)\s*$/i); if(m&&PROV[m[1]]&&m[2]){keys[m[1]]=m[2];added++;} }); }
+ if(!added){ toast('النص مش مفهوم'); if(msg)msg.textContent='النص مش مفهوم. انسخه من النسخة التانية بزرار «نسخ المفاتيح».'; return; }
+ save(K,keys); save(M,models); syncPeople(); renderAsRow(); renderQChips(); renderChat(); showKeysBar();
+ try{ renderProvBox(); }catch(e){}
+ try{ refreshLists(); }catch(e){}
+ if(msg)msg.textContent='اتنقل '+added+' مفتاح. لو الموديلات لسه بتظهر مقفولة استنى ثانية أو اقفل وافتح.';
+ toast('اتنقل '+added+' مفتاح');
 }
 function showKeysBar(){const b=$('#keysBar');if(b)b.style.display=Object.keys(keys||{}).length?'none':'flex';}
 window.addEventListener('error',e=>{
