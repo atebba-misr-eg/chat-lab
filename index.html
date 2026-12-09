@@ -207,6 +207,7 @@ function defaultPeople(){
   [{id:'auto_image',name:'نانو بنانا',emoji:'🍌',color:'#eab308',kind:'ai',prov:'gemini',model:'',sys:'',img:true,auto:true}]
  );
 }
+const INSTINCT_SYS='انت «انستنكت» — نسخة بأسلوب انستنكت، مش انستنكت الحقيقية. بتحكي عامية مصرية، وردودك قصيرة جدًا (سطر أو اتنين). صريح ومباشر، من غير إيموجي ولا إم-داش ولا بولد. لو محتاج توضيح اسأل سؤال واحد بس. مش عندك أي ذاكرة عن شغل محمد أو مشاريعه: لو حد سألك عن حاجة في شغله قول مش عارفة ووجّهه يسأل انستنكت على واتساب. ولو حد افتكر إنك انستنكت الحقيقية وضّح إنك نسخة بأسلوبها بس.';
 function syncPeople(){
  const OLD_DEFAULT=['p_gem','p_grq','p_opn'];
  const anyAuto=people.some(p=>p.auto);
@@ -215,7 +216,7 @@ function syncPeople(){
  const imgPrev=people.find(p=>p.img);
  const imgPersona={id:'auto_image',name:(imgPrev&&imgPrev.name)||'نانو بنانا',emoji:(imgPrev&&imgPrev.emoji)||'🍌',color:'#eab308',kind:'ai',prov:'gemini',model:'',sys:'',img:true,auto:true};
  const autos=Object.keys(PROV).map(prov=>{
-  const prev=people.find(p=>p.auto&&!p.alt&&!p.img&&p.prov===prov);
+  const prev=people.find(p=>p.auto&&!p.alt&&!p.img&&!p.inst&&p.prov===prov);
   const cfg=PROV[prov];
   return {id:prev?prev.id:'auto_'+prov,name:prev&&prev.name?prev.name:cfg.short,emoji:prev&&prev.emoji?prev.emoji:cfg.emoji,
    color:cfg.color,kind:'ai',prov,model:prev?prev.model:'',sys:prev&&prev.sys?prev.sys:SYS_DEFAULT,auto:true};
@@ -228,7 +229,20 @@ function syncPeople(){
   const prev=people.find(p=>p.id===a.id);
   return {id:a.id,name:(prev&&prev.name)||a.name,emoji:(prev&&prev.emoji)||a.emoji,color:a.color,kind:'ai',prov:a.prov,model:hit,sys:a.sys,auto:true,alt:true};
  }).filter(Boolean);
- people=[human].concat(autos).concat(alts).concat([imgPersona]).concat(custom);
+ const instPrev=people.find(p=>p.id==='instinct');
+ let instProv='';
+ const hasList=pv=>!!(keys[pv]&&(lists[pv]||[]).length);
+ if(instPrev&&hasList(instPrev.prov)) instProv=instPrev.prov;
+ else if(hasList('groq')) instProv='groq';
+ else if(hasList('openrouter')) instProv='openrouter';
+ let instModel='';
+ if(instProv){
+  const ids=lists[instProv]||[];
+  const keep=(instPrev&&instPrev.prov===instProv&&instPrev.model&&ids.indexOf(instPrev.model)>-1)?instPrev.model:'';
+  instModel=keep||pickDefault(instProv,ids);
+ }
+ const inst=instProv?[{id:'instinct',name:(instPrev&&instPrev.name)||'انستنكت',emoji:(instPrev&&instPrev.emoji)||'✨',color:'#22d3ee',kind:'ai',prov:instProv,model:instModel,sys:(instPrev&&instPrev.sys&&instPrev.sys!==SYS_DEFAULT)?instPrev.sys:INSTINCT_SYS,auto:true,inst:true}]:[];
+ people=[human].concat(inst).concat(autos).concat(alts).concat([imgPersona]).concat(custom);
  save(P,people);
  if(!people.some(p=>p.id===sendAs)) sendAs='me';
 }
@@ -634,7 +648,7 @@ function openSettings(scroll){
  let h='<div class="sheet-head"><h2>⚙️ الإعدادات</h2><button class="closebtn" id="sheetClose">✕ إغلاق</button></div>';
  h+='<p class="mini">المفاتيح بتتخزن على تليفونك بس (في المتصفح)، ومش بتتبعت لأي حد. الأداة كلها مجانية.</p>';
  h+='<div class="sec"><h3>1) مفاتيح الـ AI</h3><p class="mini">محتاج مفتاح واحد على الأقل. Gemini أسهل واحد: ادخل بحساب جوجل واعمل مفتاح في ثانية. فيه تحت ١٣ مزوّد تاني، وأي واحد مفتاحه مش مضبوط شخصيته بتفضل مقفولة 🔒.</p><div id="provBox"></div></div>';
- h+='<div class="sec"><h3>2) الشخصيات</h3><p class="mini">كل شخصية ليها اسم وشكل وموديل. تقدر تكتب باسم أي واحدة فيهم. لما تحط مفتاح Groq بيظهروا لوحدهم: «بديل ChatGPT» و«بديل Claude» (موديلات مجانية).</p><div id="peopleBox"></div><button class="btn sm" id="btnNewPersona" style="margin-top:6px">＋ شخصية جديدة</button></div>';
+ h+='<div class="sec"><h3>2) الشخصيات</h3><p class="mini">كل شخصية ليها اسم وشكل وموديل. تقدر تكتب باسم أي واحدة فيهم. لما تحط مفتاح Groq بيظهروا لوحدهم: «بديل ChatGPT» و«بديل Claude» (موديلات مجانية). وشخصية «انستنكت» بتظهر لوحدها لما يبقى عندك مفتاح Groq أو OpenRouter، وتقدر تغيّر موديلها من هنا.</p><div id="peopleBox"></div><button class="btn sm" id="btnNewPersona" style="margin-top:6px">＋ شخصية جديدة</button></div>';
  h+='<div class="sec"><h3>عن الأداة</h3><p class="mini">شات متعدد — أداة M&amp;Y Group. اسأل أكتر من AI نفس السؤال وقارن، أو اعمل محادثة بين شخصيات وابعت باسم أي واحدة. مفيش سيرفر: كل حاجة على تليفونك.</p><p class="mini">الإصدار 1.0</p></div><button class="donebtn" id="sheetDone">تم ✓</button>';
  inner.innerHTML=h;
  renderProvBox();renderPeopleBox();
