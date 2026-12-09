@@ -176,21 +176,39 @@ let keys=load(K,{}), models=load(M,{}), cmpRounds=load(Q,[]);
 let people=load(P,null), chat=load(C,null);
 
 const PROV={
- gemini:{label:'Gemini (Google)',hint:'مجاني من Google AI Studio',keyUrl:'https://aistudio.google.com/apikey',color:'#4285f4',base:'https://generativelanguage.googleapis.com/v1beta'},
- groq:{label:'Groq',hint:'مجاني وسريع جدًا',keyUrl:'https://console.groq.com/keys',color:'#f55036',base:'https://api.groq.com/openai/v1'},
- openrouter:{label:'OpenRouter',hint:'فيه موديلات مجانية',keyUrl:'https://openrouter.ai/settings/keys',color:'#8b5cf6',base:'https://openrouter.ai/api/v1'},
- mistral:{label:'Mistral',hint:'خطة مجانية',keyUrl:'https://console.mistral.ai/api-keys',color:'#ff7000',base:'https://api.mistral.ai/v1'},
- cerebras:{label:'Cerebras',hint:'مجاني وسريع',keyUrl:'https://cloud.cerebras.ai/',color:'#f97316',base:'https://api.cerebras.ai/v1'}
+ gemini:{label:'Gemini (Google)',short:'جيميني',emoji:'🟦',hint:'مجاني من Google AI Studio',keyUrl:'https://aistudio.google.com/apikey',color:'#4285f4',base:'https://generativelanguage.googleapis.com/v1beta',api:'gemini'},
+ groq:{label:'Groq',short:'لاما',emoji:'🟩',hint:'مجاني وسريع جدًا',keyUrl:'https://console.groq.com/keys',color:'#f55036',base:'https://api.groq.com/openai/v1',api:'openai'},
+ openrouter:{label:'OpenRouter',short:'أوبن',emoji:'🟪',hint:'فيه موديلات مجانية',keyUrl:'https://openrouter.ai/settings/keys',color:'#8b5cf6',base:'https://openrouter.ai/api/v1',api:'openai',freeOnly:true},
+ mistral:{label:'Mistral',short:'ميسترال',emoji:'🟧',hint:'خطة مجانية',keyUrl:'https://console.mistral.ai/api-keys',color:'#ff7000',base:'https://api.mistral.ai/v1',api:'openai'},
+ cerebras:{label:'Cerebras',short:'سيربراس',emoji:'⚡',hint:'مجاني وسريع',keyUrl:'https://cloud.cerebras.ai/',color:'#f97316',base:'https://api.cerebras.ai/v1',api:'openai'},
+ deepseek:{label:'DeepSeek',short:'ديب سيك',emoji:'🐋',hint:'رصيد تجريبي مجاني',keyUrl:'https://platform.deepseek.com/api_keys',color:'#4d6bfe',base:'https://api.deepseek.com/v1',api:'openai'},
+ together:{label:'Together AI',short:'توجيذر',emoji:'🤝',hint:'فيه موديلات مجانية',keyUrl:'https://api.together.ai/settings/api-keys',color:'#0f6fff',base:'https://api.together.xyz/v1',api:'openai'},
+ huggingface:{label:'Hugging Face',short:'هاجينج',emoji:'🤗',hint:'رصيد مجاني شهري',keyUrl:'https://huggingface.co/settings/tokens',color:'#eab308',base:'https://router.huggingface.co/v1',api:'openai'},
+ cohere:{label:'Cohere',short:'كوهير',emoji:'🟨',hint:'مفتاح تجريبي مجاني',keyUrl:'https://dashboard.cohere.com/api-keys',color:'#39594d',base:'https://api.cohere.com',api:'cohere'},
+ xai:{label:'xAI (Grok)',short:'جروك',emoji:'✖️',hint:'رصيد مجاني',keyUrl:'https://console.x.ai/',color:'#64748b',base:'https://api.x.ai/v1',api:'openai'},
+ fireworks:{label:'Fireworks',short:'فايرووركس',emoji:'🎆',hint:'رصيد مجاني صغير',keyUrl:'https://fireworks.ai/account/api-keys',color:'#ff5c00',base:'https://api.fireworks.ai/inference/v1',api:'openai'}
 };
 const SYS_DEFAULT='انت مساعد ذكي. رد بالعامية المصرية، قصير ومفيد، من غير مقدمات.';
 
 function defaultPeople(){
- return [
-  {id:'p_gem',name:'جيميني',emoji:'🟦',color:'#4285f4',kind:'ai',prov:'gemini',model:'',sys:SYS_DEFAULT},
-  {id:'p_grq',name:'لاما',emoji:'🟩',color:'#22c55e',kind:'ai',prov:'groq',model:'',sys:SYS_DEFAULT},
-  {id:'p_opn',name:'أوبن',emoji:'🟪',color:'#8b5cf6',kind:'ai',prov:'openrouter',model:'',sys:SYS_DEFAULT},
-  {id:'me',name:'أنا',emoji:'🙂',color:'#f5c451',kind:'human'}
- ];
+ return [{id:'me',name:'أنا',emoji:'🙂',color:'#f5c451',kind:'human'}].concat(
+  Object.keys(PROV).map(prov=>({id:'auto_'+prov,name:PROV[prov].short,emoji:PROV[prov].emoji,color:PROV[prov].color,kind:'ai',prov,model:'',sys:SYS_DEFAULT,auto:true}))
+ );
+}
+function syncPeople(){
+ const OLD_DEFAULT=['p_gem','p_grq','p_opn'];
+ const anyAuto=people.some(p=>p.auto);
+ const custom=people.filter(p=>!p.auto && p.kind!=='human' && !(anyAuto?false:OLD_DEFAULT.indexOf(p.id)>-1));
+ const human=people.find(p=>p.kind==='human')||{id:'me',name:'أنا',emoji:'🙂',color:'#f5c451',kind:'human'};
+ const autos=Object.keys(PROV).map(prov=>{
+  const prev=people.find(p=>p.auto&&p.prov===prov);
+  const cfg=PROV[prov];
+  return {id:prev?prev.id:'auto_'+prov,name:prev&&prev.name?prev.name:cfg.short,emoji:prev&&prev.emoji?prev.emoji:cfg.emoji,
+   color:cfg.color,kind:'ai',prov,model:prev?prev.model:'',sys:prev&&prev.sys?prev.sys:SYS_DEFAULT,auto:true};
+ });
+ people=[human].concat(autos).concat(custom);
+ save(P,people);
+ if(!people.some(p=>p.id===sendAs)) sendAs='me';
 }
 if(!people||!people.length){people=defaultPeople();save(P,people);}
 if(!chat) chat={id:Date.now(),msgs:[]};
@@ -209,18 +227,21 @@ function modelFor(p){return p.model||models[p.prov]||'';}
 
 async function fetchModels(prov){
  const key=keys[prov]; if(!key) throw new Error('مفيش مفتاح');
- if(prov==='gemini'){
-  const r=await fetch(PROV.gemini.base+'/models?key='+encodeURIComponent(key));
+ const cfg=PROV[prov];
+ if(cfg.api==='gemini'){
+  const r=await fetch(cfg.base+'/models?key='+encodeURIComponent(key));
   if(!r.ok) throw new Error('المفتاح مرفوض ('+r.status+')');
   const j=await r.json();
   return (j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent'))
     .map(m=>m.name.replace('models/','')).filter(n=>!/embedding|aqa|imagen|veo|tts/i.test(n));
  }
- const r=await fetch(PROV[prov].base+'/models',{headers:{Authorization:'Bearer '+key}});
+ const url=cfg.api==='cohere'? cfg.base+'/v1/models' : cfg.base+'/models';
+ const r=await fetch(url,{headers:{Authorization:'Bearer '+key}});
  if(!r.ok) throw new Error('المفتاح مرفوض ('+r.status+')');
  const j=await r.json();
- let ids=(j.data||[]).map(m=>m.id);
- if(prov==='openrouter') ids=ids.filter(id=>id.endsWith(':free'));
+ let ids=cfg.api==='cohere' ? (j.models||[]).map(m=>m.name) : (j.data||[]).map(m=>m.id);
+ if(cfg.api==='cohere') ids=ids.filter(id=>/command|chat/i.test(id));
+ if(cfg.freeOnly) ids=ids.filter(id=>/free/i.test(id));
  ids=ids.filter(id=>!/whisper|tts|guard|embed|moderation|rerank/i.test(id));
  return ids;
 }
@@ -229,6 +250,8 @@ function pickDefault(prov,ids){
  if(!ids.length)return '';
  const junk=/(embed|embedding|aqa|imagen|veo|tts|whisper|guard|moderation|rerank)/i;
  const pool=ids.filter(s=>!junk.test(s));
+ const freeOnes=pool.filter(s=>/free/i.test(s));
+ if(freeOnes.length) return freeOnes[0];
  const flash=pool.filter(s=>/flash/i.test(s));
  const cleanFlash=flash.filter(s=>!/(lite|preview|exp|thinking|image|audio)/i.test(s));
  if(cleanFlash.length)return cleanFlash[0];
@@ -270,6 +293,16 @@ async function aiRaw(p,model,sys,msgs,onDelta){
  const arr=[];
  if(sys)arr.push({role:'system',content:sys});
  msgs.forEach(m=>arr.push({role:m.role,content:m.content}));
+ if(PROV[prov].api==='cohere'){
+  const r=await fetch(PROV[prov].base+'/v2/chat',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},
+   body:JSON.stringify({model,messages:arr,stream:true})});
+  if(!r.ok)throw mkErr(r.status,await errMsg(r));
+  await sseRead(r,onDelta,j=>{
+   if(j&&j.type==='content-delta'){const c=j.delta&&j.delta.message&&j.delta.message.content;return (c&&c.text)||'';}
+   return '';
+  });
+  return;
+ }
  const headers={'Content-Type':'application/json',Authorization:'Bearer '+key};
  if(prov==='openrouter'){headers['HTTP-Referer']=location.origin;headers['X-Title']='Chat Motadaded';}
  const r=await fetch(PROV[prov].base+'/chat/completions',{method:'POST',headers,
@@ -496,7 +529,7 @@ function openSettings(scroll){
  const inner=$('#sheetInner');
  let h='<div class="sheet-head"><h2>⚙️ الإعدادات</h2><button class="closebtn" id="sheetClose">✕ إغلاق</button></div>';
  h+='<p class="mini">المفاتيح بتتخزن على تليفونك بس (في المتصفح)، ومش بتتبعت لأي حد. الأداة كلها مجانية.</p>';
- h+='<div class="sec"><h3>1) مفاتيح الـ AI</h3><p class="mini">محتاج مفتاح واحد على الأقل. Gemini أسهل واحد: ادخل بحساب جوجل واعمل مفتاح في ثانية.</p><div id="provBox"></div></div>';
+ h+='<div class="sec"><h3>1) مفاتيح الـ AI</h3><p class="mini">محتاج مفتاح واحد على الأقل. Gemini أسهل واحد: ادخل بحساب جوجل واعمل مفتاح في ثانية. فيه تحت ١١ مزوّد تاني، وأي واحد مفتاحه مش مضبوط شخصيته بتفضل مقفولة 🔒.</p><div id="provBox"></div></div>';
  h+='<div class="sec"><h3>2) الشخصيات</h3><p class="mini">كل شخصية ليها اسم وشكل وموديل. تقدر تكتب باسم أي واحدة فيهم.</p><div id="peopleBox"></div><button class="btn sm" id="btnNewPersona" style="margin-top:6px">＋ شخصية جديدة</button></div>';
  h+='<div class="sec"><h3>عن الأداة</h3><p class="mini">شات متعدد — أداة M&amp;Y Group. اسأل أكتر من AI نفس السؤال وقارن، أو اعمل محادثة بين شخصيات وابعت باسم أي واحدة. مفيش سيرفر: كل حاجة على تليفونك.</p><p class="mini">الإصدار 1.0</p></div><button class="donebtn" id="sheetDone">تم ✓</button>';
  inner.innerHTML=h;
@@ -536,9 +569,9 @@ function renderProvBox(){
     if(!ids.length)throw new Error('المفتاح شغال بس مفيش موديلات ظاهرة');
     lists[id]=ids;models[id]=models[id]&&ids.includes(models[id])?models[id]:pickDefault(id,ids);
     save(K,keys);save(M,models);save('mm.lists.v1',lists);
-    people.filter(p=>p.prov===id&&!p.model).forEach(p=>p.model='');
+    syncPeople();
     toast('تمام، '+cfg.label+' شغال ✓');
-    renderProvBox();renderPeopleBox();renderQChips();refreshChipsSel();
+    renderProvBox();renderPeopleBox();renderQChips();renderAsRow();refreshChipsSel();
    }catch(e){
     delete keys[id];save(K,keys);
     d.querySelector('.res').innerHTML='<span class="err">'+esc(e.message||'المفتاح مش شغال')+'</span>';
@@ -548,7 +581,7 @@ function renderProvBox(){
   if(psel)psel.onchange=e=>{models[id]=e.target.value;save(M,models);toast('الموديل الافتراضي بقى: '+e.target.value);
    const rr=d.querySelector('.res');if(rr)rr.textContent='الموديل الافتراضي: '+e.target.value;};
   const del=d.querySelector('[data-del]');
-  if(del)del.onclick=()=>{delete keys[id];delete lists[id];save(K,keys);save('mm.lists.v1',lists);renderProvBox();renderQChips();renderPeopleBox();};
+  if(del)del.onclick=()=>{delete keys[id];delete lists[id];save(K,keys);save('mm.lists.v1',lists);renderProvBox();renderQChips();renderPeopleBox();renderAsRow();};
   box.appendChild(d);
  });
 }
@@ -627,6 +660,7 @@ $('#msgBox').addEventListener('input',e=>{e.target.style.height='auto';e.target.
 function confirmNew(){ if(!chat.msgs.length)return true; return window.confirm('تبدأ محادثة جديدة وتتمسح الرسائل اللي فاتت؟')===true; }
 
 function init(){
+ syncPeople();
  initQSel();
  renderQChips();renderCompare();renderAsRow();updateComposer();renderChat();
  if(!Object.keys(keys).length){ setTimeout(()=>openSettings(),400); }
