@@ -183,7 +183,7 @@ textarea:focus,input:focus,select:focus{border-color:var(--acc2)}
 <div class="toast" id="toast"></div>
 <script>
 /* ---------- storage ---------- */
-const BUILD='2026-12-09-2210';
+const BUILD='2026-12-09-2225';
 const K='mm.keys.v1', M='mm.models.v1', P='mm.people.v1', C='mm.chat.v1', Q='mm.cmp.v1';
 const load=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
 const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
@@ -423,14 +423,14 @@ function errText(e){
  const st=e&&e.status;
  const m=String((e&&e.message)||'خطأ غير معروف').replace(/^خطأ \d+:\s*/,'');
  let hint='';
- if(st===400) hint='الطلب مرفوض — غالبًا اسم الموديل مش صح للحساب بتاعك.';
- else if(st===401||st===403) hint='المفتاح مرفوض أو منتهي — راجع المفتاح من الإعدادات.';
- else if(st===404) hint='الموديل ده مش متاح لحسابك — اختار موديل تاني من الإعدادات.';
- else if(st===429) hint='تجاوزت الحد المجاني دلوقتي — استنى دقيقة وجرّب تاني.';
- else if(st===413) hint='الرسالة طويلة أوي — قصّرها وجرّب.';
- else if(st>=500) hint='السيرفر بتاع المزوّد فيه مشكلة مؤقتة — جرّب تاني بعد شوية.';
- else if(st) hint='جرّب «جرّب المزوّد» في الإعدادات عشان تشوف التفاصيل.';
- else hint='ممكن تكون مشكلة نت — جرّب تاني، ولو فضلت جرّب «جرّب المزوّد» في الإعدادات.';
+ if(st===400) hint='افتح الإعدادات وشوف اسم الموديل، أو دوس «جرّب المزوّد».';
+ else if(st===401||st===403) hint='افتح الإعدادات، الزق المفتاح تاني، ودوس «جرّب المزوّد».';
+ else if(st===404) hint='افتح الإعدادات واختار موديل تاني من القائمة.';
+ else if(st===429) hint='استنى دقيقة وجرّب تاني، أو اختار مزوّد تاني من فوق.';
+ else if(st===413) hint='قصّر الرسالة وجرّب تاني.';
+ else if(st>=500) hint='جرّب تاني بعد شوية — دي مشكلة من عندهم مش منك.';
+ else if(st) hint='دوس «جرّب المزوّد» في الإعدادات عشان تشوف التفاصيل.';
+ else hint='اتأكد من النت وجرّب تاني، ولو فضلت دوس «جرّب المزوّد» في الإعدادات.';
  return '⚠️ '+(st?('كود '+st+' — '):'')+m+'\n'+hint;
 }
 
@@ -734,7 +734,11 @@ function buildCtx(p){
 }
 async function replyAs(p){
  if(p.img){return genImageAs(p);}
- if(!hasKey(p)){toast('محتاج مفتاح '+PROV[p.prov].label);openSettings();return;}
+ if(!hasKey(p)){
+  chat.msgs.push({who:p.id,text:'⚠️ الشخصية دي مقفولة — محتاجة مفتاح '+PROV[p.prov].label+'.\nافتح الإعدادات والزق المفتاح، وبعدها دوس «جرّب المزوّد».',ts:Date.now(),model:''});
+  saveChat();renderChat();
+  toast('محتاج مفتاح '+PROV[p.prov].label);openSettings();return;
+ }
  const bubble={who:p.id,text:'',ts:Date.now(),model:modelFor(p)};
  chat.msgs.push(bubble);renderChat();
  const box=$('#msgs').lastChild.querySelector('.tx');
