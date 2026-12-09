@@ -380,7 +380,11 @@ function renderCompare(){
  if(!cmpRounds.length){box.innerHTML='<div class="empty">لسه مفيش مقارنات. اكتب سؤال واضغط «اسأل الكل».</div>';return;}
  cmpRounds.forEach((round,ri)=>{
   const sec=document.createElement('div');
-  sec.innerHTML='<div class="card" style="background:var(--bg2)"><div class="mini">'+esc(round.time||'')+'</div><div style="font-weight:700;font-size:14.5px;white-space:pre-wrap">'+esc(round.q)+'</div></div>';
+  const anyBest=round.answers.some(x=>x.best);
+  sec.innerHTML='<div class="card" style="background:var(--bg2)"><div class="mini">'+esc(round.time||'')+'</div><div style="font-weight:700;font-size:14.5px;white-space:pre-wrap">'+esc(round.q)+'</div>'+
+   (anyBest?'<div class="row" style="margin-top:8px"><button class="btn sm" data-clearbest>✖ إلغاء الأفضل</button></div>':'')+'</div>';
+  const cb=sec.querySelector('[data-clearbest]');
+  if(cb)cb.onclick=()=>{round.answers.forEach(x=>x.best=false);save(Q,cmpRounds);renderCompare();};
   round.answers.forEach((a,ai)=>{
    const p=person(a.who);
    const d=document.createElement('div');
@@ -390,8 +394,12 @@ function renderCompare(){
      '<div class="body">'+esc(a.text||'')+'</div>'+
      '<div class="foot"></div>';
    const foot=d.querySelector('.foot');
-   const bBest=document.createElement('button');bBest.className='btn sm'+(a.best?' primary':'');bBest.textContent=a.best?'⭐ الأفضل':'☆ الأفضل';
-   bBest.onclick=()=>{round.answers.forEach(x=>x.best=false);a.best=true;save(Q,cmpRounds);renderCompare();};
+   const bBest=document.createElement('button');bBest.className='btn sm'+(a.best?' primary':'');bBest.textContent=a.best?'⭐ الأفضل (دوس تشيلها)':'☆ الأفضل';
+   bBest.onclick=()=>{
+    if(a.best){a.best=false;}
+    else{round.answers.forEach(x=>x.best=false);a.best=true;}
+    save(Q,cmpRounds);renderCompare();
+   };
    const bCopy=document.createElement('button');bCopy.className='btn sm ghost';bCopy.textContent='📋 نسخ';
    bCopy.onclick=()=>copyText(a.text||'');
    const bAgain=document.createElement('button');bAgain.className='btn sm ghost';bAgain.textContent='↻ تاني';
