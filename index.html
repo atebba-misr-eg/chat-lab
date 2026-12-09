@@ -177,7 +177,7 @@ textarea:focus,input:focus,select:focus{border-color:var(--acc2)}
 <div class="toast" id="toast"></div>
 <script>
 /* ---------- storage ---------- */
-const BUILD='2026-12-09-2125';
+const BUILD='2026-12-09-2130';
 const K='mm.keys.v1', M='mm.models.v1', P='mm.people.v1', C='mm.chat.v1', Q='mm.cmp.v1';
 const load=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
 const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
@@ -210,6 +210,40 @@ const ALTS=[
   sys:'انت بديل مجاني مفتوح المصدر لـ Claude. لو حد سألك: قول انك موديل Qwen مفتوح المصدر شغال على Groq، ومش Claude نفسه.'}
 ];
 
+/* ---------- مفتاح قديم بأى شكل: بندور على أى مفتاح معروف فى التخزين كله ونرجّعه ---------- */
+const KEYPAT=[['groq',/gsk_[A-Za-z0-9]{20,}/],['openrouter',/sk-or-v1-[A-Za-z0-9]{16,}/],['gemini',/AIza[0-9A-Za-z_\-]{28,}/],['xai',/xai-[A-Za-z0-9]{16,}/],['huggingface',/hf_[A-Za-z0-9]{20,}/],['cerebras',/csk-[A-Za-z0-9]{20,}/],['deepseek',/sk-[a-f0-9]{28,}/]];
+const ALIAS={groq:['groq','groqkey','groq_key','llama','llamakey','p_grq','lamma'],openrouter:['openrouter','openrouterkey','open_router','p_opn'],gemini:['gemini','geminikey','google','p_gem'],mistral:['mistral','mistralkey'],cerebras:['cerebras','cerebraskey'],deepseek:['deepseek','deepseekkey'],together:['together','togetherkey'],huggingface:['huggingface','hf','hftoken'],cohere:['cohere','coherekey'],xai:['xai','xaikey','grok'],fireworks:['fireworks','fireworkskey'],anthropic:['anthropic','claudekey','claude'],openai:['openai','openaikey','chatgpt']};
+function scanKeys(){
+ const cands=[];
+ const add=(prov,val,pri)=>{ val=String(val==null?'':val).trim(); if(!val||!PROV[prov])return; cands.push({prov:prov,val:val,pri:pri}); };
+ const walk=(o,depth)=>{
+  if(depth>6||o==null)return;
+  if(typeof o==='string'){ KEYPAT.forEach(function(p){const m=o.match(p[1]); if(m)add(p[0],m[0],1);}); return; }
+  if(Array.isArray(o)){ o.forEach(function(v){walk(v,depth+1);}); return; }
+  if(typeof o==='object'){
+   Object.keys(o).forEach(function(k){
+    const lk=String(k).toLowerCase();
+    Object.keys(ALIAS).forEach(function(prov){ if(ALIAS[prov].indexOf(lk)>-1 && typeof o[k]==='string') add(prov,o[k],0); });
+    walk(o[k],depth+1);
+   });
+  }
+ };
+ try{
+  const raws=[];
+  for(let i=0;i<localStorage.length;i++){
+   const raw=localStorage.getItem(localStorage.key(i))||'';
+   raws.push(raw);
+   const t=raw.trim();
+   if(t.charAt(0)==='{'||t.charAt(0)==='['){ try{ walk(JSON.parse(t),0); }catch(e){} }
+  }
+  raws.forEach(function(raw){ KEYPAT.forEach(function(p){const m=raw.match(p[1]); if(m)add(p[0],m[0],1);}); });
+ }catch(e){}
+ cands.sort(function(a,b){return a.pri-b.pri;});
+ let changed=false;
+ cands.forEach(function(c){ if(keys[c.prov])return; keys[c.prov]=c.val; changed=true; });
+ if(changed){ save(K,keys); }
+ return changed;
+}
 function defaultPeople(){
  return [{id:'me',name:'أنا',emoji:'🙂',color:'#f5c451',kind:'human'}].concat(
   Object.keys(PROV).map(prov=>({id:'auto_'+prov,name:PROV[prov].short,emoji:PROV[prov].emoji,color:PROV[prov].color,kind:'ai',prov,model:'',sys:SYS_DEFAULT,auto:true})),
@@ -857,6 +891,7 @@ if('serviceWorker' in navigator){
  navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 function init(){
+ scanKeys();
  syncPeople();
  const bu=$('#btnUpd'); if(bu)bu.onclick=doUpdate;
  const bu2=$('#btnUpd2'); if(bu2)bu2.onclick=doUpdate;
