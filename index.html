@@ -188,7 +188,7 @@ textarea:focus,input:focus,select:focus{border-color:var(--acc2)}
 <div class="toast" id="toast"></div>
 <script>
 /* ---------- storage ---------- */
-const BUILD='2026-12-10-0235';
+const BUILD='2026-12-10-0305';
 const K='mm.keys.v1', M='mm.models.v1', P='mm.people.v1', C='mm.chat.v1', Q='mm.cmp.v1';
 const load=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
 const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
@@ -197,17 +197,17 @@ let keys=loadAny(K,['mm.keys','keys.v1','chatlab.keys'],{}), models=loadAny(M,['
 let people=loadAny(P,['mm.people','people.v1'],null), chat=loadAny(C,['mm.chat','chat.v1'],null);
 
 const PROV={
- gemini:{label:'Gemini (Google)',short:'جيميني',emoji:'🟦',hint:'مجاني من Google AI Studio',keyUrl:'https://aistudio.google.com/apikey',color:'#4285f4',base:'https://generativelanguage.googleapis.com/v1beta',api:'gemini'},
- groq:{label:'Groq',short:'لاما',emoji:'🟩',hint:'مجاني وسريع جدًا',keyUrl:'https://console.groq.com/keys',color:'#f55036',base:'https://api.groq.com/openai/v1',api:'openai'},
- openrouter:{label:'OpenRouter',short:'أوبن',emoji:'🟪',hint:'فيه موديلات مجانية',keyUrl:'https://openrouter.ai/settings/keys',color:'#8b5cf6',base:'https://openrouter.ai/api/v1',api:'openai',freeOnly:true},
- mistral:{label:'Mistral',short:'ميسترال',emoji:'🟧',hint:'خطة مجانية',keyUrl:'https://console.mistral.ai/api-keys',color:'#ff7000',base:'https://api.mistral.ai/v1',api:'openai'},
- cerebras:{label:'Cerebras',short:'سيربراس',emoji:'⚡',hint:'مجاني وسريع',keyUrl:'https://cloud.cerebras.ai/',color:'#f97316',base:'https://api.cerebras.ai/v1',api:'openai'},
- deepseek:{label:'DeepSeek',short:'ديب سيك',emoji:'🐋',hint:'رصيد تجريبي مجاني',keyUrl:'https://platform.deepseek.com/api_keys',color:'#4d6bfe',base:'https://api.deepseek.com/v1',api:'openai'},
- together:{label:'Together AI',short:'توجيذر',emoji:'🤝',hint:'فيه موديلات مجانية',keyUrl:'https://api.together.ai/settings/api-keys',color:'#0f6fff',base:'https://api.together.xyz/v1',api:'openai'},
- huggingface:{label:'Hugging Face',short:'هاجينج',emoji:'🤗',hint:'رصيد مجاني شهري',keyUrl:'https://huggingface.co/settings/tokens',color:'#eab308',base:'https://router.huggingface.co/v1',api:'openai'},
- cohere:{label:'Cohere',short:'كوهير',emoji:'🟨',hint:'مفتاح تجريبي مجاني',keyUrl:'https://dashboard.cohere.com/api-keys',color:'#39594d',base:'https://api.cohere.com',api:'cohere'},
- xai:{label:'xAI (Grok)',short:'جروك',emoji:'✖️',hint:'رصيد مجاني',keyUrl:'https://console.x.ai/',color:'#64748b',base:'https://api.x.ai/v1',api:'openai'},
- fireworks:{label:'Fireworks',short:'فايرووركس',emoji:'🎆',hint:'رصيد مجاني صغير',keyUrl:'https://fireworks.ai/account/api-keys',color:'#ff5c00',base:'https://api.fireworks.ai/inference/v1',api:'openai'},
+ gemini:{label:'Gemini (Google)',short:'جيميني',emoji:'🟦',free:'yes',hint:'مجاني من Google AI Studio',keyUrl:'https://aistudio.google.com/apikey',color:'#4285f4',base:'https://generativelanguage.googleapis.com/v1beta',api:'gemini'},
+ groq:{label:'Groq',short:'لاما',emoji:'🟩',free:'yes',hint:'مجاني بحدود سرعة — مفتاح من غير دفع',keyUrl:'https://console.groq.com/keys',color:'#f55036',base:'https://api.groq.com/openai/v1',api:'openai'},
+ openrouter:{label:'OpenRouter',short:'أوبن',emoji:'🟪',free:'yes',hint:'فيه موديلات مجانية (:free) بس',keyUrl:'https://openrouter.ai/settings/keys',color:'#8b5cf6',base:'https://openrouter.ai/api/v1',api:'openai',freeOnly:true},
+ mistral:{label:'Mistral',short:'ميسترال',emoji:'🟧',free:'yes',hint:'فيه وضع مجاني (Free mode) بحدود أقل — تسجيل ومفتاح بدون دفع',keyUrl:'https://console.mistral.ai/api-keys',color:'#ff7000',base:'https://api.mistral.ai/v1',api:'openai'},
+ cerebras:{label:'Cerebras',short:'سيربراس',emoji:'⚡',free:'card',hint:'كريدت ترحيبي ٥ دولار بس بعد إضافة وسيلة دفع متحققة',keyUrl:'https://cloud.cerebras.ai/',color:'#f97316',base:'https://api.cerebras.ai/v1',api:'openai'},
+ deepseek:{label:'DeepSeek',short:'ديب سيك',emoji:'🐋',free:'no',hint:'مدفوع — مفيش طبقة مجانية',keyUrl:'https://platform.deepseek.com/api_keys',color:'#4d6bfe',base:'https://api.deepseek.com/v1',api:'openai'},
+ together:{label:'Together AI',short:'توجيذر',emoji:'🤝',free:'yes',hint:'فيه موديلات مجانية (زي Ternary Bonsai) — تسجيل ومفتاح',keyUrl:'https://api.together.ai/settings/api-keys',color:'#0f6fff',base:'https://api.together.xyz/v1',api:'openai'},
+ huggingface:{label:'Hugging Face',short:'هاجينج',emoji:'🤗',free:'no',hint:'الحساب المجاني مبقاش له كريدت شهري — محتاج PRO أو شراء كريدت',keyUrl:'https://huggingface.co/settings/tokens',color:'#eab308',base:'https://router.huggingface.co/v1',api:'openai'},
+ cohere:{label:'Cohere',short:'كوهير',emoji:'🟨',free:'yes',hint:'مفتاح تجريبي مجاني (Trial) — ١٠٠٠ نداء في الشهر',keyUrl:'https://dashboard.cohere.com/api-keys',color:'#39594d',base:'https://api.cohere.com',api:'cohere'},
+ xai:{label:'xAI (Grok)',short:'جروك',emoji:'✖️',free:'no',hint:'مدفوع — مفيش طبقة مجانية',keyUrl:'https://console.x.ai/',color:'#64748b',base:'https://api.x.ai/v1',api:'openai'},
+ fireworks:{label:'Fireworks',short:'فايرووركس',emoji:'🎆',free:'no',hint:'مدفوع — مفيش طبقة مجانية',keyUrl:'https://fireworks.ai/account/api-keys',color:'#ff5c00',base:'https://api.fireworks.ai/inference/v1',api:'openai'},
  anthropic:{label:'Anthropic (Claude)',short:'كلود',emoji:'🅰️',hint:'مفتاح مدفوع من console.anthropic.com',paid:true,keyUrl:'https://console.anthropic.com/settings/keys',color:'#d97706',base:'https://api.anthropic.com',api:'anthropic'},
  openai:{label:'OpenAI (ChatGPT)',short:'شات جي بي تي',emoji:'⚫',hint:'مفتاح مدفوع من platform.openai.com',paid:true,keyUrl:'https://platform.openai.com/api-keys',color:'#10a37f',base:'https://api.openai.com/v1',api:'openai'}
 };
@@ -526,6 +526,14 @@ async function aiStream(p,sys,msgs,onDelta){
  throw lastErr;
 }
 
+async function testModel(id,model){
+ if(!keys[id]) throw mkErr(401,'مفيش مفتاح لـ '+PROV[id].label);
+ if(!model) throw mkErr(400,'اختار موديل الأول');
+ let txt='';
+ await aiRaw({id:'__t',prov:id,model:model},model,'انت مساعد مختصر.',[{role:'user',content:'اكتب كلمة: تم'}],d=>{txt+=d;});
+ if(!txt) throw mkErr(0,'الموديل رد لكن مفيش نص');
+ return txt.slice(0,120);
+}
 async function testProvider(id){
  const key=keys[id];
  if(!key) throw mkErr(401,'مفيش مفتاح لـ '+PROV[id].label);
@@ -833,9 +841,10 @@ function renderProvBox(){
    (on?'<button class="btn sm ghost" data-try>🧪 جرّب المزوّد</button>':'')+
    '<a class="btn sm ghost" href="'+cfg.keyUrl+'" target="_blank" rel="noopener">'+(cfg.paid?'صفحة المفاتيح ↗':'هات مفتاح مجاني ↗')+'</a>'+
    (on?'<button class="btn sm ghost" data-del>مسح</button>':'')+'</div>'+
-   '<div class="res mini" style="margin-top:6px">'+(on?'الموديل الافتراضي: '+esc(models[id]||'—'):(vm?'متاح عن طريق OpenRouter: '+esc(vm)+' — بيشتغل بمفتاح OpenRouter بتاعك، مش محتاج مفتاح خاص.':esc(cfg.hint)+' · محتاج مفتاح خاص'))+'</div>'+
+   '<div class="res mini" style="margin-top:6px">'+(on?'الموديل الافتراضي: '+esc(models[id]||'—'):(vm?'متاح عن طريق OpenRouter: '+esc(vm)+' — بيشتغل بمفتاح OpenRouter بتاعك، مش محتاج مفتاح خاص.':esc(cfg.hint)))+'</div>'+
+   (on?'':'<div class="mini" style="margin-top:2px">'+(cfg.free==='yes'?'<span class="ok">فيه طبقة مجانية ✓</span> — محتاج مفتاح (تسجيل مجاني، بدون دفع).':(cfg.free==='card'?'<span class="no">مجاني جزئيًا</span> — محتاج وسيلة دفع للكريدت.':'<span class="no">مفيش طبقة مجانية</span> — محتاج دفع.'))+'</div>')+
    (on&&(lists[id]||[]).length?'<select data-pmodel style="margin-top:6px">'+lists[id].map(m=>'<option value="'+esc(m)+'"'+(m===models[id]?' selected':'')+'>'+esc(m)+'</option>').join('')+'</select>':'')+
-   (on&&(lists[id]||[]).length?'<div class="mini" style="margin-top:4px">'+lists[id].length+' موديل متاح — غيّر من القائمة لو عايز</div>':'');
+   (on&&(lists[id]||[]).length?'<div class="row" style="margin-top:4px;gap:6px;align-items:center"><div class="mini">'+lists[id].length+' موديل متاح — غيّر من القائمة لو عايز</div><button class="btn sm ghost" data-trymodel>🧪 جرّب الموديل ده</button></div>':'');
   const inp=d.querySelector('input');
   const eyeBtn=d.querySelector('[data-eye]');
   if(eyeBtn)eyeBtn.onclick=()=>{
@@ -871,6 +880,22 @@ function renderProvBox(){
     delete keys[id];save(K,keys);
     d.querySelector('.res').innerHTML='<span class="err">'+esc(e.message||'المفتاح مش شغال')+'</span>';
    }
+  };
+  const tm=d.querySelector('[data-trymodel]');
+  if(tm)tm.onclick=async()=>{
+   const res=d.querySelector('.res');
+   const sel=d.querySelector('[data-pmodel]');
+   const m=(sel&&sel.value)||models[id];
+   tm.disabled=true;
+   if(res)res.textContent='بجرّب '+m+'...';
+   try{
+    const out=await testModel(id,m);
+    if(res)res.innerHTML='<span class="ok">رد ✓</span> — '+esc(out);
+    toast('الموديل بيرد ✓');
+   }catch(err){
+    if(res)res.innerHTML='<span class="err" style="white-space:pre-wrap">'+esc(errText(err))+'</span>';
+   }
+   tm.disabled=false;
   };
   const psel=d.querySelector('[data-pmodel]');
   if(psel)psel.onchange=e=>{models[id]=e.target.value;save(M,models);toast('الموديل الافتراضي بقى: '+e.target.value);
