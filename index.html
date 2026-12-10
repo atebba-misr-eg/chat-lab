@@ -188,7 +188,7 @@ textarea:focus,input:focus,select:focus{border-color:var(--acc2)}
 <div class="toast" id="toast"></div>
 <script>
 /* ---------- storage ---------- */
-const BUILD='2026-12-09-2315';
+const BUILD='2026-12-10-0235';
 const K='mm.keys.v1', M='mm.models.v1', P='mm.people.v1', C='mm.chat.v1', Q='mm.cmp.v1';
 const load=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
 const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
@@ -439,9 +439,25 @@ function errText(e){
  return '⚠️ '+(st?('كود '+st+' — '):'')+m+'\n'+hint;
 }
 
+function normMsgs(msgs){
+ const out=[];
+ (msgs||[]).forEach(m=>{
+  if(!m||!m.content||!String(m.content).trim())return;
+  const role=(m.role==='assistant')?'assistant':'user';
+  const last=out[out.length-1];
+  if(last&&last.role===role){ last.content+='\n'+String(m.content); }
+  else out.push({role:role,content:String(m.content)});
+ });
+ if(!out.length) return [{role:'user',content:'ابدأ المحادثة بجملة قصيرة.'}];
+ if(out[0].role==='assistant') out.unshift({role:'user',content:'ابدأ.'});
+ // مهم: Gemini وبعض المزوّدين بيرفضوا طلب آخره رد موديل
+ if(out[out.length-1].role!=='user') out.push({role:'user',content:'لسه مستني ردك على اللي فوق.'});
+ return out;
+}
 async function aiRaw(p,model,sys,msgs,onDelta){
  const prov=p.prov,key=keys[prov];if(!key)throw mkErr(401,'مفيش مفتاح لـ '+PROV[prov].label);
  if(!model)throw mkErr(400,'اختار موديل لـ '+PROV[prov].label+' من الإعدادات');
+ msgs=normMsgs(msgs);
  if(prov==='gemini'){
   const body={contents:msgs.map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]}))};
   if(sys)body.systemInstruction={parts:[{text:sys}]};
@@ -734,7 +750,7 @@ function buildCtx(p){
  const sys=(p.sys||SYS_DEFAULT)+'\n\nانت '+p.name+' في محادثة جماعية مع: '+others+
   '. رد كلامك كأنك '+p.name+'، بالعامية المصرية، قصير ومباشر (٢-٤ جمل). متكتبش اسمك في أول الرد.';
  let msgs=chat.msgs.slice(-24).map(m=>({role:m.who===p.id?'assistant':'user',content:(m.who===p.id?'':person(m.who).name+': ')+m.text}));
- if(!msgs.length)msgs=[{role:'user',content:'ابدأ المحادثة بجملة قصيرة.'}];
+ msgs=normMsgs(msgs);
  return {sys,msgs};
 }
 async function replyAs(p){
