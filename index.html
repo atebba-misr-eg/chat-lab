@@ -200,7 +200,7 @@ textarea:focus,input:focus,select:focus{border-color:var(--acc2)}
 <div class="toast" id="toast"></div>
 <script>
 /* ---------- storage ---------- */
-const BUILD='2026-12-10-0850';
+const BUILD='2026-12-10-0910';
 const K='mm.keys.v1', M='mm.models.v1', P='mm.people.v1', C='mm.chat.v1', Q='mm.cmp.v1';
 const F='mm.fail.v1';
 const load=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
@@ -382,7 +382,29 @@ const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const uid=p=>(p||'x')+Math.random().toString(36).slice(2,8);
 const person=id=>people.find(p=>p.id===id)||{id:'?',name:'؟',emoji:'❓',color:'#888'};
 const hasKey=p=>!!(p&&p.kind==='ai'&&keys[p.prov]);
-const avail=()=>people.filter(hasKey);
+/* الشخصية مقفولة بس لو مفيش أي طريق تشتغل منه — مفتاحها أو أي مزوّد تاني عندك مفتاحه (زي OpenRouter) */
+function canAnswer(p){
+ if(!p||p.kind!=='ai') return true;
+ if(p.img) return !!keys[p.prov];
+ try{ if(hasKey(p)) return true; return chainFor(p,modelFor(p)).length>0; }catch(e){ return hasKey(p); }
+}
+function routeText(p){
+ if(!p) return '';
+ if(p.viaProv) return 'عن طريق OpenRouter — '+(modelFor(p)||'موديل مجاني');
+ if(hasKey(p)) return 'بمفتاح '+PROV[p.prov].label+' — '+(modelFor(p)||'الموديل الافتراضي');
+ const c=(function(){try{return chainFor(p,modelFor(p))}catch(e){return []}})();
+ if(c.length) return 'عن طريق '+PROV[c[0].prov].label+' — '+c[0].model;
+ return '';
+}
+let _ensuring=null;
+async function ensureLists(){
+ if(!keys.openrouter) return;
+ if((lists.openrouter||[]).length) return;
+ if(_ensuring) return _ensuring;
+ _ensuring=(async()=>{ try{ const ids=await fetchModels('openrouter'); if(ids.length){lists.openrouter=ids;save('mm.lists.v1',lists);syncPeople();} }catch(_){} _ensuring=null; })();
+ return _ensuring;
+}
+const avail=()=>people.filter(canAnswer);
 let toastT=null;
 function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),2600);}
 function fmtTime(ts){const d=new Date(ts);return d.toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'});}
@@ -1018,7 +1040,7 @@ async function generateImage(model,prompt){
  return 'data:'+(d.mimeType||d.mime_type||'image/png')+';base64,'+d.data;
 }
 async function genImageAs(p){
- if(!hasKey(p)){toast('محتاج مفتاح Gemini');openSettings();return;}
+ if(!canAnswer(p)){toast('محتاجة مفتاح Gemini للصور');openSettings();return;}
  let model=imageModel();
  if(!model){
   try{ lists.gemini=await fetchModels('gemini'); save('mm.lists.v1',lists); }catch(e){}
@@ -1058,9 +1080,10 @@ function renderQChips(){
  list.forEach(p=>{
   const b=document.createElement('button');
   b.className='chip'+(qSel.has(p.id)?' on':'');
-  b.innerHTML='<span class="dot" style="background:'+p.color+'"></span>'+esc(p.name)+(hasKey(p)?'':' <span style="opacity:.6">🔒</span>');
+  b.innerHTML='<span class="dot" style="background:'+p.color+'"></span>'+esc(p.name)+(canAnswer(p)?'':' <span style="opacity:.6">🔒</span>');
+  b.title=routeText(p);
   b.onclick=()=>{
-   if(!hasKey(p)){toast('محتاج مفتاح '+PROV[p.prov].label+' الأول');openSettings();return;}
+   if(!canAnswer(p)){toast('محتاجة مفتاح '+PROV[p.prov].label+' — أو مفتاح OpenRouter تشتغل بموديل مجاني');openSettings();return;}
    if(qSel.has(p.id))qSel.delete(p.id);else qSel.add(p.id);
    renderQChips();
   };
@@ -1242,8 +1265,9 @@ async function replyAs1(p){
 }
 async function replyAs2(p){
  if(p.img){return genImageAs(p);}
- if(!hasKey(p)){
-  chat.msgs.push({who:p.id,text:'⚠️ الشخصية دي مقفولة — محتاجة مفتاح '+PROV[p.prov].label+'.\nافتح الإعدادات والزق المفتاح، وبعدها دوس «جرّب المزوّد».',ts:Date.now(),model:''});
+ if(!hasKey(p)) await ensureLists();
+ if(!canAnswer(p)){
+  chat.msgs.push({who:p.id,whoName:p.name,whoEmoji:p.emoji,whoColor:p.color,text:'⚠️ الشخصية دي مقفولة — مفيش أي طريق تشتغل منه.',ts:Date.now(),model:'',err:'محتاجة مفتاح '+PROV[p.prov].label+'، أو مفتاح OpenRouter عشان تشتغل بموديل مجاني'});
   saveChat();renderChat();
   toast('محتاج مفتاح '+PROV[p.prov].label);openSettings();return;
  }
@@ -1272,6 +1296,7 @@ async function replyAs2(p){
  saveChat();renderChat();
 }
 async function turnAll(){
+ await ensureLists();
  const list=avail().filter(p=>!p.img);
  if(!list.length){toast('محتاج مفتاح AI واحد على الأقل');openSettings();return;}
  const b1=$('#btnTurnAll'), b2=$('#btnTurnAll2');
@@ -1311,7 +1336,7 @@ function openSettings(scroll){
  let h='<div class="sheet-head"><h2>⚙️ الإعدادات</h2><button class="closebtn" id="sheetClose">✕ إغلاق</button></div>';
  h+='<p class="mini">المفاتيح بتتخزن على تليفونك بس (في المتصفح)، ومش بتتبعت لأي حد. الأداة كلها مجانية.</p>';
  h+='<div class="sec" id="keysTransfer"><h3>📋 نقل المفاتيح (نسخ ولزق)</h3>'+'<p class="mini">المفاتيح محفوظة على تليفونك بس. لو نسخة تانية (زي الأيقونة اللي على الشاشة) فاضية: دوس «نسخ المفاتيح» هنا، وبعدها افتح النسخة التانية ودوس «لصق المفاتيح».</p>'+'<div class="row" style="gap:8px;margin-bottom:8px;flex-wrap:wrap">'+'<button class="btn sm blue" id="btnExportKeys">📋 نسخ المفاتيح</button>'+'<button class="btn sm" id="btnImportKeys">📥 لصق المفاتيح</button>'+'<button class="btn sm ghost" id="btnEyeKeys">👁 إظهار المفاتيح</button>'+'</div>'+'<textarea id="keysIO" rows="6" dir="ltr" placeholder="نص المفاتيح هيظهر هنا — أو الصق هنا النص اللي جبته من النسخة التانية" style="min-height:150px;font-size:12px;width:100%;font-family:ui-monospace,Menlo,monospace"></textarea>'+'<div class="mini" id="keysIOMsg" style="margin-top:6px"></div></div>';
- h+='<div class="sec"><h3>1) مفاتيح الـ AI</h3><p class="mini">محتاج مفتاح واحد على الأقل. Gemini أسهل واحد: ادخل بحساب جوجل واعمل مفتاح في ثانية. فيه تحت ١٣ مزوّد تاني، وأي واحد مفتاحه مش مضبوط شخصيته بتفضل مقفولة 🔒.</p><input id="provSearch" type="search" placeholder="🔎 ابحث باسم المزوّد (مثال: Groq)" style="margin:6px 0 10px"><div class="mini" style="margin:-4px 0 8px">المزوّدين المجانيين واللي عندك مفتاحهم فوق، والباقي تحت. كل واحد مكتوب جنبه مجاني ولا مدفوع.</div><div id="provBox"></div></div>';
+ h+='<div class="sec"><h3>1) مفاتيح الـ AI</h3><p class="mini">محتاج مفتاح واحد على الأقل. Gemini أسهل واحد: ادخل بحساب جوجل واعمل مفتاح في ثانية. فيه تحت ١٣ مزوّد تاني، والشخصية بتتقفل 🔒 بس لو مفيش أي طريق تشتغل منه: مفتاحها هي، أو مفتاح OpenRouter (بيشغّلها بموديل مجاني).</p><input id="provSearch" type="search" placeholder="🔎 ابحث باسم المزوّد (مثال: Groq)" style="margin:6px 0 10px"><div class="mini" style="margin:-4px 0 8px">المزوّدين المجانيين واللي عندك مفتاحهم فوق، والباقي تحت. كل واحد مكتوب جنبه مجاني ولا مدفوع.</div><div id="provBox"></div></div>';
  h+='<div class="sec"><h3>🛠️ الأدوات</h3><p class="mini">الشخصيات تقدر تحسب، تحوّل وحدات، تعرف التاريخ والوقت، وتقرا الملفات اللي بترفعها (نص/PDF/صور). كل دي مجانية وشغالة من غير أي مفتاح.</p><label class="row" style="gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="toolsOn" '+(tcfg.on?'checked':'')+' style="width:auto"> <span>الأدوات شغالة</span></label><div class="mini">البحث على النت (اختياري): حط مفتاح مجاني من tavily.com أو brave.com وهو يشتغل لوحده. من غير مفتاح، البحث مقفول والباقي شغال عادي.</div><input type="password" id="tavilyKey" placeholder="مفتاح Tavily (اختياري)" value="'+esc(tcfg.tavily||'')+'" style="margin-top:6px"><input type="password" id="braveKey" placeholder="أو مفتاح Brave (اختياري)" value="'+esc(tcfg.brave||'')+'" style="margin-top:6px"><div class="row" style="gap:6px;margin-top:6px"><button class="btn sm ghost" id="btnSaveTools">حفظ الأدوات</button></div><div class="mini" id="toolsMsg" style="margin-top:6px"></div></div>';
  h+='<div class="sec"><h3>2) الشخصيات</h3><p class="mini">كل شخصية ليها اسم وشكل وموديل. تقدر تكتب باسم أي واحدة فيهم. لما تحط مفتاح Groq بيظهروا لوحدهم: «بديل ChatGPT» و«بديل Claude» (موديلات مجانية). وشخصية «انستنكت» بتظهر لوحدها لما يبقى عندك مفتاح Groq أو OpenRouter، وتقدر تغيّر موديلها من هنا.</p><div id="peopleBox"></div><button class="btn sm" id="btnNewPersona" style="margin-top:6px">＋ شخصية جديدة</button></div>';
  h+='<div class="sec"><h3>عن الأداة</h3><p class="mini">شات متعدد — أداة M&amp;Y Group. اسأل أكتر من AI نفس السؤال وقارن، أو اعمل محادثة بين شخصيات وابعت باسم أي واحدة. مفيش سيرفر: كل حاجة على تليفونك.</p><p class="mini">الإصدار 1.0</p></div><button class="donebtn" id="sheetDone">تم ✓</button>';
