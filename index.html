@@ -199,7 +199,7 @@ textarea:focus,input:focus,select:focus{border-color:var(--acc2)}
 <div class="toast" id="toast"></div>
 <script>
 /* ---------- storage ---------- */
-const BUILD='2026-12-10-0730';
+const BUILD='2026-12-10-0745';
 const K='mm.keys.v1', M='mm.models.v1', P='mm.people.v1', C='mm.chat.v1', Q='mm.cmp.v1';
 const F='mm.fail.v1';
 const load=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
@@ -210,7 +210,7 @@ let people=loadAny(P,['mm.people','people.v1'],null), chat=loadAny(C,['mm.chat',
 
 const PROV={
  gemini:{label:'Gemini (Google)',short:'جيميني',emoji:'🟦',free:'yes',hint:'مجاني من Google AI Studio',keyUrl:'https://aistudio.google.com/apikey',color:'#4285f4',base:'https://generativelanguage.googleapis.com/v1beta',api:'gemini'},
- groq:{label:'Groq',short:'لاما',emoji:'🟩',free:'yes',hint:'مجاني بحدود سرعة — مفتاح من غير دفع',keyUrl:'https://console.groq.com/keys',color:'#f55036',base:'https://api.groq.com/openai/v1',api:'openai'},
+ groq:{label:'Groq (مجاني)',short:'لاما',emoji:'🟩',free:'yes',hint:'مجاني بحدود سرعة — مفتاح من غير دفع',keyUrl:'https://console.groq.com/keys',color:'#f55036',base:'https://api.groq.com/openai/v1',api:'openai'},
  openrouter:{label:'OpenRouter',short:'أوبن',emoji:'🟪',free:'yes',hint:'فيه موديلات مجانية (:free) بس',keyUrl:'https://openrouter.ai/settings/keys',color:'#8b5cf6',base:'https://openrouter.ai/api/v1',api:'openai',freeOnly:true},
  mistral:{label:'Mistral',short:'ميسترال',emoji:'🟧',free:'yes',hint:'فيه وضع مجاني (Free mode) بحدود أقل — تسجيل ومفتاح بدون دفع',keyUrl:'https://console.mistral.ai/api-keys',color:'#ff7000',base:'https://api.mistral.ai/v1',api:'openai'},
  cerebras:{label:'Cerebras',short:'سيربراس',emoji:'⚡',free:'card',hint:'كريدت ترحيبي ٥ دولار بس بعد إضافة وسيلة دفع متحققة',keyUrl:'https://cloud.cerebras.ai/',color:'#f97316',base:'https://api.cerebras.ai/v1',api:'openai'},
@@ -218,7 +218,7 @@ const PROV={
  together:{label:'Together AI',short:'توجيذر',emoji:'🤝',free:'yes',hint:'فيه موديلات مجانية (زي Ternary Bonsai) — تسجيل ومفتاح',keyUrl:'https://api.together.ai/settings/api-keys',color:'#0f6fff',base:'https://api.together.xyz/v1',api:'openai'},
  huggingface:{label:'Hugging Face',short:'هاجينج',emoji:'🤗',free:'no',hint:'الحساب المجاني مبقاش له كريدت شهري — محتاج PRO أو شراء كريدت',keyUrl:'https://huggingface.co/settings/tokens',color:'#eab308',base:'https://router.huggingface.co/v1',api:'openai'},
  cohere:{label:'Cohere',short:'كوهير',emoji:'🟨',free:'yes',hint:'مفتاح تجريبي مجاني (Trial) — ١٠٠٠ نداء في الشهر',keyUrl:'https://dashboard.cohere.com/api-keys',color:'#39594d',base:'https://api.cohere.com',api:'cohere'},
- xai:{label:'xAI (Grok)',short:'جروك',emoji:'✖️',free:'no',hint:'مدفوع — مفيش طبقة مجانية',keyUrl:'https://console.x.ai/',color:'#64748b',base:'https://api.x.ai/v1',api:'openai'},
+ xai:{label:'xAI (Grok)',short:'جروك',emoji:'✖️',free:'no',hint:'مدفوع — مفيش طبقة مجانية. تنبيه: ده Grok بتاع xAI، مش Groq',keyUrl:'https://console.x.ai/',color:'#64748b',base:'https://api.x.ai/v1',api:'openai'},
  fireworks:{label:'Fireworks',short:'فايرووركس',emoji:'🎆',free:'no',hint:'مدفوع — مفيش طبقة مجانية',keyUrl:'https://fireworks.ai/account/api-keys',color:'#ff5c00',base:'https://api.fireworks.ai/inference/v1',api:'openai'},
  anthropic:{label:'Anthropic (Claude)',short:'كلود',emoji:'🅰️',hint:'مفتاح مدفوع من console.anthropic.com',paid:true,keyUrl:'https://console.anthropic.com/settings/keys',color:'#d97706',base:'https://api.anthropic.com',api:'anthropic'},
  openai:{label:'OpenAI (ChatGPT)',short:'شات جي بي تي',emoji:'⚫',hint:'مفتاح مدفوع من platform.openai.com',paid:true,keyUrl:'https://platform.openai.com/api-keys',color:'#10a37f',base:'https://api.openai.com/v1',api:'openai'}
@@ -1259,11 +1259,13 @@ function openSettings(scroll){
  let h='<div class="sheet-head"><h2>⚙️ الإعدادات</h2><button class="closebtn" id="sheetClose">✕ إغلاق</button></div>';
  h+='<p class="mini">المفاتيح بتتخزن على تليفونك بس (في المتصفح)، ومش بتتبعت لأي حد. الأداة كلها مجانية.</p>';
  h+='<div class="sec" id="keysTransfer"><h3>📋 نقل المفاتيح (نسخ ولزق)</h3>'+'<p class="mini">المفاتيح محفوظة على تليفونك بس. لو نسخة تانية (زي الأيقونة اللي على الشاشة) فاضية: دوس «نسخ المفاتيح» هنا، وبعدها افتح النسخة التانية ودوس «لصق المفاتيح».</p>'+'<div class="row" style="gap:8px;margin-bottom:8px;flex-wrap:wrap">'+'<button class="btn sm blue" id="btnExportKeys">📋 نسخ المفاتيح</button>'+'<button class="btn sm" id="btnImportKeys">📥 لصق المفاتيح</button>'+'<button class="btn sm ghost" id="btnEyeKeys">👁 إظهار المفاتيح</button>'+'</div>'+'<textarea id="keysIO" rows="6" dir="ltr" placeholder="نص المفاتيح هيظهر هنا — أو الصق هنا النص اللي جبته من النسخة التانية" style="min-height:150px;font-size:12px;width:100%;font-family:ui-monospace,Menlo,monospace"></textarea>'+'<div class="mini" id="keysIOMsg" style="margin-top:6px"></div></div>';
- h+='<div class="sec"><h3>1) مفاتيح الـ AI</h3><p class="mini">محتاج مفتاح واحد على الأقل. Gemini أسهل واحد: ادخل بحساب جوجل واعمل مفتاح في ثانية. فيه تحت ١٣ مزوّد تاني، وأي واحد مفتاحه مش مضبوط شخصيته بتفضل مقفولة 🔒.</p><div id="provBox"></div></div>';
+ h+='<div class="sec"><h3>1) مفاتيح الـ AI</h3><p class="mini">محتاج مفتاح واحد على الأقل. Gemini أسهل واحد: ادخل بحساب جوجل واعمل مفتاح في ثانية. فيه تحت ١٣ مزوّد تاني، وأي واحد مفتاحه مش مضبوط شخصيته بتفضل مقفولة 🔒.</p><input id="provSearch" type="search" placeholder="🔎 ابحث باسم المزوّد (مثال: Groq)" style="margin:6px 0 10px"><div class="mini" style="margin:-4px 0 8px">المزوّدين المجانيين واللي عندك مفتاحهم فوق، والباقي تحت. كل واحد مكتوب جنبه مجاني ولا مدفوع.</div><div id="provBox"></div></div>';
  h+='<div class="sec"><h3>🛠️ الأدوات</h3><p class="mini">الشخصيات تقدر تحسب، تحوّل وحدات، تعرف التاريخ والوقت، وتقرا الملفات اللي بترفعها (نص/PDF/صور). كل دي مجانية وشغالة من غير أي مفتاح.</p><label class="row" style="gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="toolsOn" '+(tcfg.on?'checked':'')+' style="width:auto"> <span>الأدوات شغالة</span></label><div class="mini">البحث على النت (اختياري): حط مفتاح مجاني من tavily.com أو brave.com وهو يشتغل لوحده. من غير مفتاح، البحث مقفول والباقي شغال عادي.</div><input type="password" id="tavilyKey" placeholder="مفتاح Tavily (اختياري)" value="'+esc(tcfg.tavily||'')+'" style="margin-top:6px"><input type="password" id="braveKey" placeholder="أو مفتاح Brave (اختياري)" value="'+esc(tcfg.brave||'')+'" style="margin-top:6px"><div class="row" style="gap:6px;margin-top:6px"><button class="btn sm ghost" id="btnSaveTools">حفظ الأدوات</button></div><div class="mini" id="toolsMsg" style="margin-top:6px"></div></div>';
  h+='<div class="sec"><h3>2) الشخصيات</h3><p class="mini">كل شخصية ليها اسم وشكل وموديل. تقدر تكتب باسم أي واحدة فيهم. لما تحط مفتاح Groq بيظهروا لوحدهم: «بديل ChatGPT» و«بديل Claude» (موديلات مجانية). وشخصية «انستنكت» بتظهر لوحدها لما يبقى عندك مفتاح Groq أو OpenRouter، وتقدر تغيّر موديلها من هنا.</p><div id="peopleBox"></div><button class="btn sm" id="btnNewPersona" style="margin-top:6px">＋ شخصية جديدة</button></div>';
  h+='<div class="sec"><h3>عن الأداة</h3><p class="mini">شات متعدد — أداة M&amp;Y Group. اسأل أكتر من AI نفس السؤال وقارن، أو اعمل محادثة بين شخصيات وابعت باسم أي واحدة. مفيش سيرفر: كل حاجة على تليفونك.</p><p class="mini">الإصدار 1.0</p></div><button class="donebtn" id="sheetDone">تم ✓</button>';
  inner.innerHTML=h;
+ const _ps=$('#provSearch');
+ if(_ps){ _ps.value=provQ; _ps.oninput=()=>{provQ=_ps.value;renderProvBox();}; }
  renderProvBox();renderPeopleBox();
  const _bs=$('#btnSaveTools');
  if(_bs)_bs.onclick=()=>{
@@ -1288,15 +1290,28 @@ function openSettings(scroll){
 }
 function firstProvWithKey(){return Object.keys(PROV).find(p=>keys[p]);}
 
+let provQ='';
+function provBadge(cfg){
+ if(cfg.free==='yes')return '<span class="pill" style="background:#12351f;color:#86efac;border-color:#1f6b3c">مجاني</span>';
+ if(cfg.free==='card')return '<span class="pill" style="background:#3a2a12;color:#fbd38d;border-color:#8a5a1a">مجاني بكارت</span>';
+ return '<span class="pill" style="background:#3b1d1d;color:#fecaca;border-color:#b91c1c">مدفوع</span>';
+}
 function renderProvBox(){
  const box=$('#provBox');if(!box)return;box.innerHTML='';
- Object.entries(PROV).forEach(([id,cfg])=>{
+ const rank=id=>keys[id]?0:(PROV[id].free==='yes'?1:(PROV[id].free==='card'?2:3));
+ const q=String(provQ||'').trim().toLowerCase();
+ const order=Object.keys(PROV).filter(id=>{
+  if(!q)return true;
+  const c=PROV[id];
+  return (c.label+' '+c.short+' '+id).toLowerCase().indexOf(q)>-1;
+ }).sort((a,b)=>rank(a)-rank(b));
+ if(!order.length){box.innerHTML='<div class="mini" style="padding:8px 0">مفيش مزوّد بالاسم ده — جرّب كلمة تانية (مثال: Groq أو Gemini).</div>';return;}
+ order.forEach(id=>{const cfg=PROV[id];
   const on=!!keys[id];
   const vm=on?'':viaModel(id);
-  const status=on?'<span class="ok">مضبوط ✓</span>':(vm?'<span class="ok">عن طريق OpenRouter ✓'+(viaInfo(id).same?'':' (موديل من عيلة تانية)')+'</span>':'<span class="no">'+(lists[id]?'مفتاح مرفوض':'مش مضبوط')+'</span>');
+  const status=on?'<span class="ok">مضبوط ✓</span>':(vm?'<span class="ok">عن طريق OpenRouter ✓'+(viaInfo(id).same?'':' (موديل من عيلة تانية)')+'</span>':'<span class="no">'+(lists[id]?'مفتاح '+cfg.label+' مرفوض':'مش مضبوط')+'</span>');
   const d=document.createElement('div');d.className='pr';
-  d.innerHTML='<div class="top"><span style="color:'+cfg.color+'">●</span>'+cfg.label+(cfg.paid?' <span class="pill">مفتاح مدفوع</span>':'')+
-   status+'</div>'+
+  d.innerHTML='<div class="top"><span style="color:'+cfg.color+'">●</span>'+cfg.label+' '+provBadge(cfg)+status+'</div>'+
    '<input type="password" inputmode="text" autocomplete="off" placeholder="الصق المفتاح هنا" value="'+esc(keys[id]||'')+'">'+
    '<div class="acts"><button class="btn sm blue" data-save>حفظ وفحص</button>'+
    (on?'<button class="btn sm ghost" data-eye>👁 إظهار</button>':'')+
@@ -1330,7 +1345,7 @@ function renderProvBox(){
   d.querySelector('[data-save]').onclick=async()=>{
    const v=inp.value.trim();
    if(!v){toast('الصق المفتاح');return;}
-   d.querySelector('.res').textContent='بيفحص المفتاح...';
+   d.querySelector('.res').textContent='بيفحص مفتاح '+cfg.label+'...';
    try{
     keys[id]=v;const ids=await fetchModels(id);
     if(!ids.length)throw new Error('المفتاح شغال بس مفيش موديلات ظاهرة');
@@ -1341,7 +1356,7 @@ function renderProvBox(){
     renderProvBox();renderPeopleBox();renderQChips();renderAsRow();refreshChipsSel();
    }catch(e){
     delete keys[id];save(K,keys);
-    d.querySelector('.res').innerHTML='<span class="err">'+esc(e.message||'المفتاح مش شغال')+'</span>';
+    d.querySelector('.res').innerHTML='<span class="err">مفتاح '+esc(cfg.label)+' مش مقبول: '+esc(e.message||'المفتاح مش شغال')+'\nاتأكد إنك لصقت مفتاح '+esc(cfg.label)+' نفسه (من '+esc(cfg.keyUrl)+')</span>';
    }
   };
   const tm=d.querySelector('[data-trymodel]');
