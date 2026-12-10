@@ -180,6 +180,7 @@ textarea:focus,input:focus,select:focus{border-color:var(--acc2)}
   <div class="asrow" id="attachBar" style="display:none;flex-wrap:wrap;gap:6px;padding:2px 2px 6px"></div>
   <div id="turnBar" style="display:flex;gap:6px;padding:0 2px 6px">
     <button class="btn sm" id="btnTurnAll2" style="padding:5px 10px;font-size:12.5px">🎭 دور الكل</button>
+    <button class="btn sm ghost" id="btnAutoReply" style="padding:5px 10px;font-size:12.5px">🔁 الرد التلقائي: مقفول</button>
     <button class="btn sm ghost" id="btnShareChat2" style="padding:5px 10px;font-size:12.5px">📤 مشاركة</button>
     <button class="btn sm ghost" id="btnNewChat2" style="padding:5px 10px;font-size:12.5px">＋ محادثة جديدة</button>
   </div>
@@ -200,7 +201,7 @@ textarea:focus,input:focus,select:focus{border-color:var(--acc2)}
 <div class="toast" id="toast"></div>
 <script>
 /* ---------- storage ---------- */
-const BUILD='2026-12-10-0910';
+const BUILD='2026-12-10-0940';
 const K='mm.keys.v1', M='mm.models.v1', P='mm.people.v1', C='mm.chat.v1', Q='mm.cmp.v1';
 const F='mm.fail.v1';
 const load=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
@@ -512,7 +513,11 @@ function cleanReply(raw){
   else if(metaCount>=3&&lastMeta>=lines.length-2) return '';
  }
  t=t.replace(/^\s*(?:final answer|answer|الإجابة النهائية|الإجابة|الرد)\s*[:：]\s*/i,'');
- return t.trim();
+ t=t.trim();
+ /* رد من علامات ترقيم بس (؟ ؟؟ !!! ...) ميتحسبش رد */
+ const hasWord=/[\u0621-\u064Aa-zA-Z0-9٠-٩]/.test(t);
+ if(t&&!hasWord) return '';
+ return t;
 }
 function markBad(prov,model){
  if(!prov||!model)return;
@@ -739,7 +744,7 @@ async function aiTry(prov,model,sys,msgs,onDelta,onReset,waits){
 
 /* ================= الأدوات (TOOLS) ================= */
 const TK='mm.tools.v1';
-let tcfg=load(TK,{on:true,tavily:'',brave:''});
+let tcfg=load(TK,{on:true,tavily:'',brave:'',auto:false});
 let attach=[];
 const TOOL_LABEL={calc:'حساب',convert:'تحويل وحدات',days:'فرق أيام',adddays:'زيادة أيام',date:'تاريخ',now:'وقت وتاريخ',search:'بحث على النت'};
 
@@ -1281,7 +1286,7 @@ async function replyAs2(p){
   const paint=t=>{box.textContent=cleanReply(t);};
   let r=await askWithTools(p,fullSys,msgs,paint,()=>{box.innerHTML='<span class="typing">السيرفر مشغول — بحاول تاني</span>';});
   let clean=cleanReply(r.text);
-  if(!clean&&String(r.text||'').trim().length>40&&r.res){
+  if(!clean&&String(r.text||'').trim()&&r.res){
    markBad(r.res.prov,r.res.model);
    r=await askWithTools(p,fullSys,msgs,paint,()=>{box.innerHTML='<span class="typing">بجرب موديل تاني</span>';});
    clean=cleanReply(r.text);
@@ -1295,7 +1300,26 @@ async function replyAs2(p){
  }catch(e){bubble.text=errText(e);box.textContent=bubble.text;bubble.note='';bubble.tools=null;bubble.err=reasonOf(e);}
  saveChat();renderChat();
 }
+function paintAuto(){
+ const b=$('#btnAutoReply'); if(!b)return;
+ const on=!!tcfg.auto;
+ b.textContent=on?'🔁 الرد التلقائي: شغال':'🔁 الرد التلقائي: مقفول';
+ b.style.background=on?'#166534':'';
+ b.style.borderColor=on?'#22c55e':'';
+ b.style.color=on?'#dcfce7':'';
+ b.style.fontWeight=on?'700':'';
+}
+function toggleAuto(){
+ tcfg.auto=!tcfg.auto;
+ save(TK,tcfg);
+ paintAuto();
+ toast(tcfg.auto?'الرد التلقائي شغال — كل رسالة هتتبعت لكل الشخصيات':'الرد التلقائي اتقفل');
+}
+let turning=false;
 async function turnAll(){
+ if(turning){ toast('الدور شغال بالفعل — استنى لما يخلص'); return; }
+ turning=true;
+ try{
  await ensureLists();
  const list=avail().filter(p=>!p.img);
  if(!list.length){toast('محتاج مفتاح AI واحد على الأقل');openSettings();return;}
@@ -1314,6 +1338,7 @@ async function turnAll(){
  if(b1){b1.disabled=false;b1.textContent=old1;}
  if(b2)b2.disabled=false;
  toast('خلص الدور: '+ok+' ردوا، '+bad+' لأ');
+ } finally { turning=false; }
 }
 function sendMsg(){
  const t=$('#msgBox').value.trim();if(!t)return;
@@ -1321,6 +1346,7 @@ function sendMsg(){
  pushMsg(p.id,t,'');
  $('#msgBox').value='';$('#msgBox').style.height='auto';
  if(attach.length){attach=[];attachUi();}
+ if(tcfg.auto&&p.kind==='human'){ setTimeout(()=>{ turnAll(); },80); }
 }
 function botReply(){
  const p=person(sendAs);
@@ -1561,6 +1587,8 @@ $('#btnTurnAll').onclick=turnAll;
 const _ta2=$('#btnTurnAll2'); if(_ta2)_ta2.onclick=turnAll;
 const _nc2=$('#btnNewChat2'); if(_nc2)_nc2.onclick=()=>{ const b=$('#btnNewChat'); if(b)b.click(); };
 const _sh2=$('#btnShareChat2'); if(_sh2)_sh2.onclick=shareChat;
+const _ar=$('#btnAutoReply'); if(_ar)_ar.onclick=toggleAuto;
+paintAuto();
 $('#btnNewChat').onclick=()=>{if(confirmNew()){chat={id:Date.now(),msgs:[]};saveChat();renderChat();}};
 $('#btnAddPersona').onclick=()=>openSettings('people');
 $('#btnBot').onclick=botReply;
