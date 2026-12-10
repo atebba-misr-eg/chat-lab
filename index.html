@@ -191,7 +191,7 @@ textarea:focus,input:focus,select:focus{border-color:var(--acc2)}
 <div class="toast" id="toast"></div>
 <script>
 /* ---------- storage ---------- */
-const BUILD='2026-12-10-0530';
+const BUILD='2026-12-10-0555';
 const K='mm.keys.v1', M='mm.models.v1', P='mm.people.v1', C='mm.chat.v1', Q='mm.cmp.v1';
 const F='mm.fail.v1';
 const load=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
@@ -667,6 +667,28 @@ function nowText(){
  const s=d.toLocaleString('ar-EG',{weekday:'long',year:'numeric',month:'long',day:'numeric',hour:'2-digit',minute:'2-digit'});
  return s+' (بتوقيت '+ (Intl.DateTimeFormat().resolvedOptions().timeZone||'') +') — النهاردة '+todayISO();
 }
+async function webSearch(q){
+ const tk=String(tcfg.tavily||'').trim(), bk=String(tcfg.brave||'').trim();
+ if(!q) throw new Error('اكتب اللي عايز تدور عليه');
+ if(tk){
+  const r=await fetch('https://api.tavily.com/search',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({api_key:tk,query:q,max_results:5,search_depth:'basic'})});
+  if(!r.ok) throw new Error('البحث رجع خطأ '+r.status);
+  const j=await r.json();
+  const out=(j.results||[]).slice(0,5).map(x=>'• '+x.title+' — '+x.url+'\n'+String(x.content||'').slice(0,300)).join('\n');
+  return out||'مفيش نتايج';
+ }
+ if(bk){
+  const r=await fetch('https://api.search.brave.com/res/v1/web/search?q='+encodeURIComponent(q)+'&count=5',
+   {headers:{'X-Subscription-Token':bk,'Accept':'application/json'}});
+  if(!r.ok) throw new Error('البحث رجع خطأ '+r.status);
+  const j=await r.json();
+  const out=(((j.web||{}).results)||[]).slice(0,5).map(x=>'• '+x.title+' — '+x.url+'\n'+String(x.description||'').slice(0,300)).join('\n');
+  return out||'مفيش نتايج';
+ }
+ throw new Error('مفيش مفتاح بحث في الإعدادات');
+}
+function searchReady(){return !!(String(tcfg.tavily||'').trim()||String(tcfg.brave||'').trim());}
 function runTool(name,arg){
  name=String(name||'').trim().toLowerCase();
  arg=String(arg||'').trim();
@@ -699,6 +721,7 @@ function toolSys(){
  return '\n\nعندك أدوات محلية. لو محتاج واحدة، اكتب في سطر لوحده: TOOL{الاسم:المعطى} وبعدها كمّل ردك عادي.\n'
  +'calc:2+3*4 — حساب. convert:5 km to mile — تحويل وحدات. now: — الوقت والتاريخ الحالي.\n'
  +'date:2026-12-10 — يوم الأسبوع. days:2026-12-10|2027-01-01 — فرق أيام. adddays:2026-12-10|30 — زيادة أيام.\n'
+ +(searchReady()?'search:كلمات البحث — بحث على النت وترجّع نتايج\n':'')
  +'استخدم الأداة بس لو محتاجها فعلاً، وسطر واحد لكل أداة.';
 }
 function attachBlock(){
@@ -761,7 +784,8 @@ async function askWithTools(p,sys,msgs,onText,onWait){
   const spec=mm[1], ci=spec.indexOf(':');
   const nm=(ci<0?spec:spec.slice(0,ci)).trim(), arg=(ci<0?'':spec.slice(ci+1)).trim();
   let out='';
-  try{ out=runTool(nm,arg); }catch(e){ out='مش قادر: '+(e.message||'خطأ'); }
+  try{ out=(nm==='search'||nm==='بحث')?await webSearch(arg):runTool(nm,arg); }
+  catch(e){ out='مش قادر: '+(e.message||'خطأ'); }
   used.push({name:nm,arg:arg,out:out});
   buf=buf.replace(mm[0],'').trim();
   onText(buf);
@@ -1094,7 +1118,7 @@ function openSettings(scroll){
  h+='<p class="mini">المفاتيح بتتخزن على تليفونك بس (في المتصفح)، ومش بتتبعت لأي حد. الأداة كلها مجانية.</p>';
  h+='<div class="sec" id="keysTransfer"><h3>📋 نقل المفاتيح (نسخ ولزق)</h3>'+'<p class="mini">المفاتيح محفوظة على تليفونك بس. لو نسخة تانية (زي الأيقونة اللي على الشاشة) فاضية: دوس «نسخ المفاتيح» هنا، وبعدها افتح النسخة التانية ودوس «لصق المفاتيح».</p>'+'<div class="row" style="gap:8px;margin-bottom:8px;flex-wrap:wrap">'+'<button class="btn sm blue" id="btnExportKeys">📋 نسخ المفاتيح</button>'+'<button class="btn sm" id="btnImportKeys">📥 لصق المفاتيح</button>'+'<button class="btn sm ghost" id="btnEyeKeys">👁 إظهار المفاتيح</button>'+'</div>'+'<textarea id="keysIO" rows="6" dir="ltr" placeholder="نص المفاتيح هيظهر هنا — أو الصق هنا النص اللي جبته من النسخة التانية" style="min-height:150px;font-size:12px;width:100%;font-family:ui-monospace,Menlo,monospace"></textarea>'+'<div class="mini" id="keysIOMsg" style="margin-top:6px"></div></div>';
  h+='<div class="sec"><h3>1) مفاتيح الـ AI</h3><p class="mini">محتاج مفتاح واحد على الأقل. Gemini أسهل واحد: ادخل بحساب جوجل واعمل مفتاح في ثانية. فيه تحت ١٣ مزوّد تاني، وأي واحد مفتاحه مش مضبوط شخصيته بتفضل مقفولة 🔒.</p><div id="provBox"></div></div>';
- h+='<div class="sec"><h3>🛠️ الأدوات</h3><p class="mini">الشخصيات تقدر تحسب، تحوّل وحدات، تعرف التاريخ والوقت، وتقرا الملفات اللي بترفعها (نص/PDF/صور). كل دي مجانية وشغالة من غير أي مفتاح.</p><label class="row" style="gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="toolsOn" '+(tcfg.on?'checked':'')+' style="width:auto"> <span>الأدوات شغالة</span></label><div class="mini">البحث على النت (اختياري، لسه مش مفعّل): محتاج مفتاح مجاني من tavily.com أو brave.com.</div><input type="password" id="tavilyKey" placeholder="مفتاح Tavily (اختياري)" value="'+esc(tcfg.tavily||'')+'" style="margin-top:6px"><div class="row" style="gap:6px;margin-top:6px"><button class="btn sm ghost" id="btnSaveTools">حفظ الأدوات</button></div><div class="mini" id="toolsMsg" style="margin-top:6px"></div></div>';
+ h+='<div class="sec"><h3>🛠️ الأدوات</h3><p class="mini">الشخصيات تقدر تحسب، تحوّل وحدات، تعرف التاريخ والوقت، وتقرا الملفات اللي بترفعها (نص/PDF/صور). كل دي مجانية وشغالة من غير أي مفتاح.</p><label class="row" style="gap:8px;align-items:center;margin:6px 0"><input type="checkbox" id="toolsOn" '+(tcfg.on?'checked':'')+' style="width:auto"> <span>الأدوات شغالة</span></label><div class="mini">البحث على النت (اختياري): حط مفتاح مجاني من tavily.com أو brave.com وهو يشتغل لوحده. من غير مفتاح، البحث مقفول والباقي شغال عادي.</div><input type="password" id="tavilyKey" placeholder="مفتاح Tavily (اختياري)" value="'+esc(tcfg.tavily||'')+'" style="margin-top:6px"><input type="password" id="braveKey" placeholder="أو مفتاح Brave (اختياري)" value="'+esc(tcfg.brave||'')+'" style="margin-top:6px"><div class="row" style="gap:6px;margin-top:6px"><button class="btn sm ghost" id="btnSaveTools">حفظ الأدوات</button></div><div class="mini" id="toolsMsg" style="margin-top:6px"></div></div>';
  h+='<div class="sec"><h3>2) الشخصيات</h3><p class="mini">كل شخصية ليها اسم وشكل وموديل. تقدر تكتب باسم أي واحدة فيهم. لما تحط مفتاح Groq بيظهروا لوحدهم: «بديل ChatGPT» و«بديل Claude» (موديلات مجانية). وشخصية «انستنكت» بتظهر لوحدها لما يبقى عندك مفتاح Groq أو OpenRouter، وتقدر تغيّر موديلها من هنا.</p><div id="peopleBox"></div><button class="btn sm" id="btnNewPersona" style="margin-top:6px">＋ شخصية جديدة</button></div>';
  h+='<div class="sec"><h3>عن الأداة</h3><p class="mini">شات متعدد — أداة M&amp;Y Group. اسأل أكتر من AI نفس السؤال وقارن، أو اعمل محادثة بين شخصيات وابعت باسم أي واحدة. مفيش سيرفر: كل حاجة على تليفونك.</p><p class="mini">الإصدار 1.0</p></div><button class="donebtn" id="sheetDone">تم ✓</button>';
  inner.innerHTML=h;
@@ -1103,6 +1127,7 @@ function openSettings(scroll){
  if(_bs)_bs.onclick=()=>{
   tcfg.on=!!($('#toolsOn')&&$('#toolsOn').checked);
   tcfg.tavily=(($('#tavilyKey')&&$('#tavilyKey').value)||'').trim();
+  tcfg.brave=(($('#braveKey')&&$('#braveKey').value)||'').trim();
   save(TK,tcfg);
   const m=$('#toolsMsg'); if(m)m.innerHTML='<span class="ok">اتحفظ ✓</span>';
   toast('الأدوات اتحفظت ✓');
