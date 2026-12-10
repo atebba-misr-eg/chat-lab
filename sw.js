@@ -1,7 +1,7 @@
 /* شات متعدد — service worker
    بيجيب أحدث نسخة من الشبكة الأول، وبيخزن نسخة للطوارئ (لما النت يقطع).
    كل نشر بيغيّر CACHE فالكاش القديم بيتشال لوحده. */
-const CACHE = 'chatlab-2026-12-10-0730';
+const CACHE = 'chatlab-2026-12-10-0800';
 const PRECACHE = ['./', 'index.html', 'manifest.webmanifest',
   'icon-180.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
 
