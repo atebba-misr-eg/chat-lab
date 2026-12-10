@@ -191,7 +191,7 @@ textarea:focus,input:focus,select:focus{border-color:var(--acc2)}
 <div class="toast" id="toast"></div>
 <script>
 /* ---------- storage ---------- */
-const BUILD='2026-12-10-0555';
+const BUILD='2026-12-10-0620';
 const K='mm.keys.v1', M='mm.models.v1', P='mm.people.v1', C='mm.chat.v1', Q='mm.cmp.v1';
 const F='mm.fail.v1';
 const load=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
@@ -216,10 +216,12 @@ const PROV={
  openai:{label:'OpenAI (ChatGPT)',short:'شات جي بي تي',emoji:'⚫',hint:'مفتاح مدفوع من platform.openai.com',paid:true,keyUrl:'https://platform.openai.com/api-keys',color:'#10a37f',base:'https://api.openai.com/v1',api:'openai'}
 };
 const SYS_DEFAULT='انت مساعد ذكي. رد بالعامية المصرية، قصير ومفيد، من غير مقدمات.';
+const PROJECT_SYS='معلومات ثابتة عن مشروع محمد «ميعادك»: دليل طبي في محافظة الشرقية في مصر (دكاترة ومستشفيات وصيدليات ومعامل وأشعة)، وأقوى تغطية فيه في الحسينية. محمد بيعمله لوحده. دلوقتي الدليل فيه بيانات الأماكن بس (اسم وعنوان وتليفون)، ولسه مفيش حجز أونلاين. التسجيل مجاني في فترة تجريبية. الهدف ٢٥٠–٣٠٠ دكتور. فيه تطبيق أندرويد (APK) متاح على الموقع. مفيش ميزانية. استخدم المعلومات دي لو اتسألت عن المشروع، ولو اتحصلت بحاجة مش موجودة فيها قول إنك مش متأكد.';
+
 /* ---------- مزوّدين بيتشغلوا بمفتاح OpenRouter لو عنده نسخة مجانية ---------- */
 const VIA={
  gemini:['google/'],
- groq:['meta/','meta-llama/'],
+ groq:['meta-llama/','meta/'],
  deepseek:['deepseek/'],
  mistral:['mistralai/'],
  xai:['x-ai/'],
@@ -303,7 +305,7 @@ function bestModel(prov,ids){
  for(const re of pats){const hit=(ids||[]).find(id=>re.test(id)); if(hit)return hit;}
  return pickDefault(prov,ids);
 }
-const INSTINCT_SYS='انت «انستنكت» — نسخة بأسلوب انستنكت، مش انستنكت الحقيقية. بتحكي عامية مصرية، وردودك قصيرة جدًا (سطر أو اتنين). صريح ومباشر، من غير إيموجي ولا إم-داش ولا بولد. لو محتاج توضيح اسأل سؤال واحد بس. مش عندك أي ذاكرة عن شغل محمد أو مشاريعه: لو حد سألك عن حاجة في شغله قول مش عارفة ووجّهه يسأل انستنكت على واتساب. ولو حد افتكر إنك انستنكت الحقيقية وضّح إنك نسخة بأسلوبها بس.';
+const INSTINCT_SYS='انت «انستنكت» — نسخة بأسلوب انستنكت، مش انستنكت الحقيقية. بتحكي عامية مصرية، وردودك قصيرة جدًا (سطر أو اتنين). صريح ومباشر، من غير إيموجي ولا إم-داش ولا بولد. لو محتاج توضيح اسأل سؤال واحد بس. عندك المعلومات الأساسية عن مشروع محمد اللي تحت، ولو حد سألك عن تفصيلة مش موجودة فيها قول مش عارفة ووجّهه يسأل انستنكت على واتساب. ولو حد افتكر إنك انستنكت الحقيقية وضّح إنك نسخة بأسلوبها بس.';
 function syncPeople(){
  const OLD_DEFAULT=['p_gem','p_grq','p_opn'];
  const anyAuto=people.some(p=>p.auto);
@@ -432,6 +434,20 @@ async function sseRead(res,onDelta,extract){
   }}
 }
 
+function safeTurns(msgs){
+ const out=[];
+ (msgs||[]).forEach(m=>{
+  if(!m||!m.content||!String(m.content).trim())return;
+  const role=(m.role==='assistant')?'assistant':'user';
+  const last=out[out.length-1];
+  if(last&&last.role===role){last.content+='\n'+String(m.content);}
+  else out.push({role:role,content:String(m.content)});
+ });
+ if(!out.length) out.push({role:'user',content:'ابدأ.'});
+ if(out[0].role!=='user') out.unshift({role:'user',content:'ابدأ.'});
+ while(out.length&&out[out.length-1].role!=='user') out.push({role:'user',content:'كمّل من فضلك.'});
+ return out;
+}
 function mkErr(status,msg){const e=new Error(msg);e.status=status;return e;}
 function errText(e){
  if(e&&e.friendly) return '⚠️ '+e.message;
@@ -469,7 +485,8 @@ async function aiRaw(p,model,sys,msgs,onDelta){
  if(!model)throw mkErr(400,'اختار موديل لـ '+PROV[prov].label+' من الإعدادات');
  msgs=normMsgs(msgs);
  if(prov==='gemini'){
-  const body={contents:msgs.map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]}))};
+  const gm=safeTurns(msgs);
+  const body={contents:gm.map(m=>({role:m.role==='assistant'?'model':'user',parts:[{text:m.content}]}))};
   const imgs=(attach||[]).filter(a=>a.kind==='image');
   if(imgs.length&&body.contents.length){
    const lastC=body.contents[body.contents.length-1];
@@ -484,7 +501,7 @@ async function aiRaw(p,model,sys,msgs,onDelta){
  }
  const arr=[];
  if(sys)arr.push({role:'system',content:sys});
- msgs.forEach(m=>arr.push({role:m.role,content:m.content}));
+ safeTurns(msgs).forEach(m=>arr.push({role:m.role,content:m.content}));
  if(PROV[prov].api==='anthropic'){
   const r=await fetch(PROV[prov].base+'/v1/messages',{method:'POST',
    headers:{'Content-Type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
@@ -779,6 +796,11 @@ async function askWithTools(p,sys,msgs,onText,onWait){
   const base=buf;
   const opts={onReset:()=>{buf=base;onText(buf);if(onWait)onWait();}};
   res=await aiStream(p,sys,conv,d=>{buf+=d;onText(buf);},opts);
+  if(base&&buf.length>base.length&&buf.indexOf(base)===0&&buf.length>base.length+base.length*0.9){
+   // الموديل عاد وكتب الرد كله من الأول — منسيبش النسخة المكررة
+   buf=base+buf.slice(base.length+base.length);
+   onText(buf);
+  }
   const mm=/TOOL\s*\{([^{}]*)\}/.exec(buf);
   if(!mm||!tcfg.on) break;
   const spec=mm[1], ci=spec.indexOf(':');
@@ -803,6 +825,7 @@ async function aiStream(p,sys,msgs,onDelta,opts){
   const c=chain[i];
   if(!keys[c.prov]) continue;
   const waits=(i===0)?RETRY_WAITS:[];
+  if(i>0&&opts.onReset){ try{ opts.onReset(); }catch(_){} }
   try{
    await aiTry(c.prov,c.model,sys,msgs,onDelta,opts.onReset,waits);
    if(c.prov===p.prov){
@@ -981,7 +1004,7 @@ async function askOne(q,whoId,el,round){
  const t0=performance.now();let txt='';
  const target=round?round.answers.find(a=>a.who===whoId):null;
  try{
-  const r=await aiStream(p,p.sys||SYS_DEFAULT,[{role:'user',content:q}],d=>{txt+=d;body.textContent=txt;},{onReset:()=>{txt='';body.innerHTML='<span class="typing">السيرفر مشغول — بحاول تاني</span>';}});
+  const r=await aiStream(p,(p.sys||SYS_DEFAULT)+'\n\n'+PROJECT_SYS,[{role:'user',content:q}],d=>{txt+=d;body.textContent=txt;},{onReset:()=>{txt='';body.innerHTML='<span class="typing">السيرفر مشغول — بحاول تاني</span>';}});
   if(target){target.text=txt;target.ms=performance.now()-t0;save(Q,cmpRounds);}
   body.textContent=txt||'(مفيش رد)';
   const tg=el.querySelector('.tag');
@@ -1036,12 +1059,16 @@ function renderChat(){
  }
  chat.msgs.forEach(m=>{
   const p=person(m.who);
+  const known=p.id!=='?';
+  const pname=known?p.name:(m.whoName||'شخصية');
+  const pemoji=known?p.emoji:(m.whoEmoji||'🙂');
+  const pcolor=known?p.color:(m.whoColor||'#888');
   const d=document.createElement('div');
   d.className='msg'+(p.kind==='human'?' me':'');
   const isMe=p.kind==='human';
-  d.innerHTML='<div class="av" style="background:'+p.color+'22;border-color:'+p.color+'55">'+p.emoji+'</div>'+
-   '<div class="bub"><div class="nm" style="color:'+p.color+'">'+esc(p.name)+
-   (m.model?'<span>'+esc(m.model)+'</span>':'')+'</div>'+
+  d.innerHTML='<div class="av" style="background:'+pcolor+'22;border-color:'+pcolor+'55">'+pemoji+'</div>'+
+   '<div class="bub"><div class="nm" style="color:'+pcolor+'">'+esc(pname)+
+   (m.model?'<span>'+esc(m.model)+(m.via?' · '+esc(m.via):'')+'</span>':'')+'</div>'+
    '<div class="tx">'+esc(m.text)+'</div>'+
    (m.note?'<div class="mini" style="margin-top:4px;opacity:.85">'+esc(m.note)+'</div>':'')+
    (m.tools&&m.tools.length?'<div class="mini" style="margin-top:4px">🛠️ استخدمت أداة: '+esc(m.tools.map(x=>TOOL_LABEL[x]||x).join('، '))+'</div>':'')+
@@ -1053,14 +1080,14 @@ function renderChat(){
  window.scrollTo({top:document.body.scrollHeight,behavior:'smooth'});
 }
 function saveChat(){
- const copy={id:chat.id,msgs:chat.msgs.map(m=>{const o={who:m.who,text:m.text,ts:m.ts,model:m.model};if(m.note)o.note=m.note;if(m.tools&&m.tools.length)o.tools=m.tools;if(m.img)o.hasImg=true;return o;})};
+ const copy={id:chat.id,msgs:chat.msgs.map(m=>{const o={who:m.who,whoName:m.whoName,whoEmoji:m.whoEmoji,whoColor:m.whoColor,text:m.text,ts:m.ts,model:m.model};if(m.via)o.via=m.via;if(m.note)o.note=m.note;if(m.tools&&m.tools.length)o.tools=m.tools;if(m.img)o.hasImg=true;return o;})};
  save(C,copy);
 }
-function pushMsg(who,text,model){chat.msgs.push({who,text,ts:Date.now(),model:model||''});saveChat();renderChat();}
+function pushMsg(who,text,model){const pp=person(who);chat.msgs.push({who,text,ts:Date.now(),model:model||'',whoName:pp.name,whoEmoji:pp.emoji,whoColor:pp.color});saveChat();renderChat();}
 
 function buildCtx(p){
  const others=people.filter(x=>x.id!==p.id).map(x=>x.name).join('، ');
- const sys=(p.sys||SYS_DEFAULT)+'\n\nانت '+p.name+' في محادثة جماعية مع: '+others+
+ const sys=(p.sys||SYS_DEFAULT)+'\n\n'+PROJECT_SYS+'\n\nانت '+p.name+' في محادثة جماعية مع: '+others+
   '. رد كلامك كأنك '+p.name+'، بالعامية المصرية، قصير ومباشر (٢-٤ جمل). متكتبش اسمك في أول الرد.';
  let msgs=chat.msgs.slice(-24).map(m=>({role:m.who===p.id?'assistant':'user',content:(m.who===p.id?'':person(m.who).name+': ')+m.text}));
  msgs=normMsgs(msgs);
@@ -1068,14 +1095,22 @@ function buildCtx(p){
  if(ab&&msgs.length) msgs[msgs.length-1].content+=ab;
  return {sys,msgs};
 }
+const busySet=new Set();
 async function replyAs(p){
+ if(!p||!p.id) return;
+ if(busySet.has(p.id)) return;
+ busySet.add(p.id);
+ try{ return await replyAs1(p); }
+ finally{ busySet.delete(p.id); }
+}
+async function replyAs1(p){
  if(p.img){return genImageAs(p);}
  if(!hasKey(p)){
   chat.msgs.push({who:p.id,text:'⚠️ الشخصية دي مقفولة — محتاجة مفتاح '+PROV[p.prov].label+'.\nافتح الإعدادات والزق المفتاح، وبعدها دوس «جرّب المزوّد».',ts:Date.now(),model:''});
   saveChat();renderChat();
   toast('محتاج مفتاح '+PROV[p.prov].label);openSettings();return;
  }
- const bubble={who:p.id,text:'',ts:Date.now(),model:modelFor(p)};
+ const bubble={who:p.id,whoName:p.name,whoEmoji:p.emoji,whoColor:p.color,text:'',ts:Date.now(),model:modelFor(p),via:p.viaProv?'عن طريق OpenRouter':''};
  chat.msgs.push(bubble);renderChat();
  const box=$('#msgs').lastChild.querySelector('.tx');
  box.innerHTML='<span class="typing">بيكتب</span>';
