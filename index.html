@@ -188,8 +188,9 @@ textarea:focus,input:focus,select:focus{border-color:var(--acc2)}
 <div class="toast" id="toast"></div>
 <script>
 /* ---------- storage ---------- */
-const BUILD='2026-12-10-0305';
+const BUILD='2026-12-10-0455';
 const K='mm.keys.v1', M='mm.models.v1', P='mm.people.v1', C='mm.chat.v1', Q='mm.cmp.v1';
+const F='mm.fail.v1';
 const load=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
 const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
 const loadAny=(cur,legacy,d)=>{const v=load(cur,null);if(v!==null)return v;for(const l of legacy){const x=load(l,null);if(x!==null){save(cur,x);return x;}}return d;};
@@ -356,7 +357,12 @@ function fmtTime(ts){const d=new Date(ts);return d.toLocaleTimeString('ar-EG',{h
 
 /* ---------- AI calls ---------- */
 function modelFor(p){
- const own=p.model||models[p.prov]||'';
+ let own=p.model||models[p.prov]||'';
+ if(own&&inMaint(p.prov,own)){
+  const okIds=((typeof lists!=='undefined'&&lists&&lists[p.prov])||[]).filter(m=>!inMaint(p.prov,m));
+  const alt=okIds.length?pickDefault(p.prov,okIds):'';
+  if(alt)return alt;
+ }
  if(own)return own;
  const ids=(typeof lists!=='undefined'&&lists&&lists[p.prov])||[];
  return ids.length?pickDefault(p.prov,ids):'';
@@ -425,6 +431,7 @@ async function sseRead(res,onDelta,extract){
 
 function mkErr(status,msg){const e=new Error(msg);e.status=status;return e;}
 function errText(e){
+ if(e&&e.friendly) return '⚠️ '+e.message;
  const st=e&&e.status;
  const m=String((e&&e.message)||'خطأ غير معروف').replace(/^خطأ \d+:\s*/,'');
  let hint='';
@@ -508,29 +515,104 @@ async function errMsg(r){
  return 'خطأ '+r.status+': '+m;
 }
 
-async function aiStream(p,sys,msgs,onDelta){
- let model=modelFor(p),lastErr=null;
- for(let attempt=0;attempt<3;attempt++){
-  try{ await aiRaw(p,model,sys,msgs,onDelta); if(p.model!==model){p.model=model;save(P,people);} return; }
+
+/* ---------- إعادة محاولة + بديل تلقائي + تحت الصيانة ---------- */
+const RETRY_WAITS=[5000,15000];
+const MAINT_MS=30*60*1000, MAINT_HITS=2;
+let fails=load(F,{});
+const fk=(p,m)=>p+'|'+m;
+function markFail(p,m,e){
+ const k=fk(p,m), r=fails[k]||{n:0};
+ r.n=(r.n||0)+1; r.ts=Date.now(); r.msg=String((e&&e.message)||'').slice(0,120);
+ fails[k]=r; save(F,fails);
+}
+function markOk(p,m){const k=fk(p,m); if(fails[k]){delete fails[k]; save(F,fails);}}
+function inMaint(p,m){
+ const r=fails[fk(p,m)];
+ return !!(r&&r.n>=MAINT_HITS&&(Date.now()-(r.ts||0))<MAINT_MS);
+}
+function maintCount(prov){return ((typeof lists!=='undefined'&&lists&&lists[prov])||[]).filter(m=>inMaint(prov,m)).length;}
+function sleep(ms){return new Promise(r=>setTimeout(r,ms));}
+function retryable(e){
+ const st=e&&e.status;
+ if(st===400||st===401||st===403||st===404||st===413)return false;
+ if(st===408||st===425||st===429)return true;
+ if(st>=500)return true;
+ if(!st)return true;
+ const m=String((e&&e.message)||'').toLowerCase();
+ return /load failed|failed to fetch|network|timeout|aborted|connection|offline|fetch/.test(m);
+}
+function chainFor(p,primary){
+ const out=[],seen={};
+ const add=(prov,model)=>{ if(!prov||!model||!keys[prov])return; const k=prov+'|'+model; if(seen[k])return; seen[k]=1; out.push({prov:prov,model:model}); };
+ const pm=inMaint(p.prov,primary);
+ if(!pm) add(p.prov,primary);
+ const junk=/embed|whisper|tts|guard|moderation|rerank|aqa|imagen|veo/i;
+ const ids=((lists[p.prov]||[])||[]).filter(m=>m&&!inMaint(p.prov,m)&&!junk.test(m));
+ ids.filter(m=>/free/i.test(m)&&m!==primary).slice(0,2).forEach(m=>add(p.prov,m));
+ ids.filter(m=>!/free/i.test(m)&&m!==primary).slice(0,1).forEach(m=>add(p.prov,m));
+ if(pm) add(p.prov,primary);
+ Object.keys(PROV).filter(k=>keys[k]&&k!==p.prov).forEach(k=>{
+  if(out.length>=5)return;
+  const lid=((lists[k]||[])||[]).filter(m=>!inMaint(k,m)&&!junk.test(m));
+  const pick=lid.length?pickDefault(k,lid):'';
+  if(pick) add(k,pick);
+ });
+ return out;
+}
+async function aiTry(prov,model,sys,msgs,onDelta,onReset,waits){
+ waits=waits||[];
+ let last=null;
+ for(let i=0;i<=waits.length;i++){
+  try{ await aiRaw({prov:prov,model:model},model,sys,msgs,onDelta); markOk(prov,model); return true; }
   catch(e){
-   lastErr=e;
-   if(e.status!==404) throw e;
-   let ids=[];
-   try{ ids=await fetchModels(p.prov); }catch(_){ ids=lists[p.prov]||[]; }
-   if(ids.length){ lists[p.prov]=ids; save('mm.lists.v1',lists); }
-   const next=pickDefault(p.prov,ids.filter(m=>m!==model));
-   if(!next) throw e;
-   model=next; models[p.prov]=next; save(M,models); p.model=next; save(P,people);
+   last=e;
+   if(!retryable(e)) throw e;
+   if(i<waits.length){ if(onReset)onReset(waits[i]); await sleep(waits[i]); }
   }
  }
- throw lastErr;
+ markFail(prov,model,last);
+ throw last;
+}
+
+async function aiStream(p,sys,msgs,onDelta,opts){
+ opts=opts||{};
+ const primary=modelFor(p);
+ const chain=chainFor(p,primary);
+ let last=null;
+ for(let i=0;i<chain.length;i++){
+  const c=chain[i];
+  if(!keys[c.prov]) continue;
+  const waits=(i===0)?RETRY_WAITS:[];
+  try{
+   await aiTry(c.prov,c.model,sys,msgs,onDelta,opts.onReset,waits);
+   if(c.prov===p.prov){
+    if(p.model!==c.model){p.model=c.model;save(P,people);}
+    if(models[c.prov]!==c.model){models[c.prov]=c.model;save(M,models);}
+   }
+   return {prov:c.prov,model:c.model,fallback:!(c.prov===p.prov&&c.model===primary)};
+  }catch(e){
+   last=e;
+   if(e&&e.status===404){
+    try{ const ids=await fetchModels(c.prov); if(ids.length){lists[c.prov]=ids;save('mm.lists.v1',lists);} }catch(_){}
+   }
+   continue;
+  }
+ }
+ if(last&&(last.status===400||last.status===401||last.status===403)) throw last;
+ const fe=mkErr(503,'السيرفر مشغول دلوقتي، جرّب تانى بعد دقيقة.');
+ fe.friendly=true; fe.cause=last;
+ if(last&&last.status===404) fe.message='موديلات المزوّد مش متاحة دلوقتي، جرّب تانى بعد شوية.';
+ throw fe;
 }
 
 async function testModel(id,model){
  if(!keys[id]) throw mkErr(401,'مفيش مفتاح لـ '+PROV[id].label);
  if(!model) throw mkErr(400,'اختار موديل الأول');
  let txt='';
- await aiRaw({id:'__t',prov:id,model:model},model,'انت مساعد مختصر.',[{role:'user',content:'اكتب كلمة: تم'}],d=>{txt+=d;});
+ try{ await aiRaw({id:'__t',prov:id,model:model},model,'انت مساعد مختصر.',[{role:'user',content:'اكتب كلمة: تم'}],d=>{txt+=d;}); }
+ catch(e){ if(retryable(e)) markFail(id,model,e); throw e; }
+ markOk(id,model);
  if(!txt) throw mkErr(0,'الموديل رد لكن مفيش نص');
  return txt.slice(0,120);
 }
@@ -680,10 +762,12 @@ async function askOne(q,whoId,el,round){
  const t0=performance.now();let txt='';
  const target=round?round.answers.find(a=>a.who===whoId):null;
  try{
-  await aiStream(p,p.sys||SYS_DEFAULT,[{role:'user',content:q}],d=>{txt+=d;body.textContent=txt;},{});
+  const r=await aiStream(p,p.sys||SYS_DEFAULT,[{role:'user',content:q}],d=>{txt+=d;body.textContent=txt;},{onReset:()=>{txt='';body.innerHTML='<span class="typing">السيرفر مشغول — بحاول تاني</span>';}});
   if(target){target.text=txt;target.ms=performance.now()-t0;save(Q,cmpRounds);}
   body.textContent=txt||'(مفيش رد)';
-  const tg=el.querySelector('.tag'); if(tg&&modelFor(p)) tg.textContent=modelFor(p);
+  const tg=el.querySelector('.tag');
+  if(tg&&r&&r.fallback) tg.textContent=PROV[r.prov].short+' — '+r.model+' (بديل)';
+  else if(tg&&modelFor(p)) tg.textContent=modelFor(p);
  }catch(e){
   body.innerHTML='<span class="err" style="white-space:pre-wrap">'+esc(errText(e))+'</span>';
   if(target){target.text=errText(e);save(Q,cmpRounds);}
@@ -740,6 +824,7 @@ function renderChat(){
    '<div class="bub"><div class="nm" style="color:'+p.color+'">'+esc(p.name)+
    (m.model?'<span>'+esc(m.model)+'</span>':'')+'</div>'+
    '<div class="tx">'+esc(m.text)+'</div>'+
+   (m.note?'<div class="mini" style="margin-top:4px;opacity:.85">'+esc(m.note)+'</div>':'')+
    (m.img?'<img class="msgimg" src="'+m.img+'" alt="صورة">'+'<div class="row" style="margin-top:6px"><a class="btn sm" download="nano-banana-'+m.ts+'.png" href="'+m.img+'">⬇️ تحميل الصورة</a></div>':'')+
    (!m.img&&m.hasImg?'<div class="mini" style="margin-top:4px">(الصورة مش محفوظة بعد إعادة الفتح)</div>':'')+
    '<div class="tm">'+fmtTime(m.ts)+'</div></div>';
@@ -748,7 +833,7 @@ function renderChat(){
  window.scrollTo({top:document.body.scrollHeight,behavior:'smooth'});
 }
 function saveChat(){
- const copy={id:chat.id,msgs:chat.msgs.map(m=>{const o={who:m.who,text:m.text,ts:m.ts,model:m.model};if(m.img)o.hasImg=true;return o;})};
+ const copy={id:chat.id,msgs:chat.msgs.map(m=>{const o={who:m.who,text:m.text,ts:m.ts,model:m.model};if(m.note)o.note=m.note;if(m.img)o.hasImg=true;return o;})};
  save(C,copy);
 }
 function pushMsg(who,text,model){chat.msgs.push({who,text,ts:Date.now(),model:model||''});saveChat();renderChat();}
@@ -775,9 +860,10 @@ async function replyAs(p){
  const {sys,msgs}=buildCtx(p);
  try{
   let txt='';
-  await aiStream(p,sys,msgs,d=>{txt+=d;box.textContent=txt;},{});
+  const r=await aiStream(p,sys,msgs,d=>{txt+=d;box.textContent=txt;},{onReset:()=>{txt='';box.innerHTML='<span class="typing">السيرفر مشغول — بحاول تاني</span>';}});
   bubble.text=box.textContent=txt||'(مفيش رد)';
- }catch(e){bubble.text=errText(e);box.textContent=bubble.text;}
+  if(r&&r.fallback){bubble.model=r.model;bubble.note='🔁 الرد جه من موديل تاني: '+PROV[r.prov].short+' — '+r.model;}
+ }catch(e){bubble.text=errText(e);box.textContent=bubble.text;bubble.note='';}
  saveChat();renderChat();
 }
 async function turnAll(){
@@ -841,10 +927,11 @@ function renderProvBox(){
    (on?'<button class="btn sm ghost" data-try>🧪 جرّب المزوّد</button>':'')+
    '<a class="btn sm ghost" href="'+cfg.keyUrl+'" target="_blank" rel="noopener">'+(cfg.paid?'صفحة المفاتيح ↗':'هات مفتاح مجاني ↗')+'</a>'+
    (on?'<button class="btn sm ghost" data-del>مسح</button>':'')+'</div>'+
-   '<div class="res mini" style="margin-top:6px">'+(on?'الموديل الافتراضي: '+esc(models[id]||'—'):(vm?'متاح عن طريق OpenRouter: '+esc(vm)+' — بيشتغل بمفتاح OpenRouter بتاعك، مش محتاج مفتاح خاص.':esc(cfg.hint)))+'</div>'+
+   '<div class="res mini" style="margin-top:6px">'+(on?'الموديل الافتراضي: '+esc(models[id]||'—')+(models[id]&&inMaint(id,models[id])?' (🛠️ تحت الصيانة — الأداة بتستخدم موديل تاني دلوقتي)':''):(vm?'متاح عن طريق OpenRouter: '+esc(vm)+' — بيشتغل بمفتاح OpenRouter بتاعك، مش محتاج مفتاح خاص.':esc(cfg.hint)))+'</div>'+
    (on?'':'<div class="mini" style="margin-top:2px">'+(cfg.free==='yes'?'<span class="ok">فيه طبقة مجانية ✓</span> — محتاج مفتاح (تسجيل مجاني، بدون دفع).':(cfg.free==='card'?'<span class="no">مجاني جزئيًا</span> — محتاج وسيلة دفع للكريدت.':'<span class="no">مفيش طبقة مجانية</span> — محتاج دفع.'))+'</div>')+
-   (on&&(lists[id]||[]).length?'<select data-pmodel style="margin-top:6px">'+lists[id].map(m=>'<option value="'+esc(m)+'"'+(m===models[id]?' selected':'')+'>'+esc(m)+'</option>').join('')+'</select>':'')+
-   (on&&(lists[id]||[]).length?'<div class="row" style="margin-top:4px;gap:6px;align-items:center"><div class="mini">'+lists[id].length+' موديل متاح — غيّر من القائمة لو عايز</div><button class="btn sm ghost" data-trymodel>🧪 جرّب الموديل ده</button></div>':'');
+   (on&&(lists[id]||[]).length?'<select data-pmodel style="margin-top:6px">'+lists[id].map(m=>'<option value="'+esc(m)+'"'+(m===models[id]?' selected':'')+'>'+esc(m)+(inMaint(id,m)?' — 🛠️ تحت الصيانة':'')+'</option>').join('')+'</select>':'')+
+   (on&&(lists[id]||[]).length?'<div class="row" style="margin-top:4px;gap:6px;align-items:center"><div class="mini">'+lists[id].length+' موديل متاح — غيّر من القائمة لو عايز</div><button class="btn sm ghost" data-trymodel>🧪 جرّب الموديل ده</button></div>':'')+
+   (on&&maintCount(id)?'<div class="mini" style="margin-top:4px">🛠️ '+maintCount(id)+' موديل تحت الصيانة دلوقتي — الأداة بتتخطاهم وتجرب غيرهم لحد ما يرجعوا.</div>':'');
   const inp=d.querySelector('input');
   const eyeBtn=d.querySelector('[data-eye]');
   if(eyeBtn)eyeBtn.onclick=()=>{
