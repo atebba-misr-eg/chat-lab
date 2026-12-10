@@ -113,6 +113,9 @@ textarea:focus,input:focus,select:focus{border-color:var(--acc2)}
 .err{color:#fca5a5;font-size:12.5px;margin-top:6px}
 .empty{text-align:center;color:var(--dim);font-size:13px;padding:26px 10px}
 .pill{font-size:11px;padding:2px 8px;border-radius:999px;background:var(--bg2);border:1px solid var(--line);color:var(--dim)}
+#chatHead.slim{padding:7px 12px}
+#chatHead.slim #chatSub{display:none}
+#chatHead.slim #chatTitle{font-size:13.5px}
 </style>
 </head>
 <body>
@@ -152,18 +155,19 @@ textarea:focus,input:focus,select:focus{border-color:var(--acc2)}
 
   <section class="view" id="view-chat">
     <div class="card" id="chatHead">
-      <div class="row" style="justify-content:space-between">
+      <div class="row" style="justify-content:space-between;align-items:center">
         <div>
           <div style="font-weight:700;font-size:14px" id="chatTitle">محادثة جديدة</div>
           <div class="mini" id="chatSub">اختار مين هيبعت من الشريط اللي تحت</div>
         </div>
-        <div class="row">
+        <div class="row" id="chatHeadBody" style="gap:6px">
           <button class="btn sm" id="btnTurnAll">🎭 دور الكل</button>
           <button class="btn sm ghost" id="btnShareChat">📤 شارك المحادثة</button>
           <button class="btn sm ghost" id="btnNewChat">＋</button>
         </div>
+        <button class="btn sm ghost" id="btnHeadToggle" title="اقفل/افتح الشريط">▾</button>
       </div>
-      <div class="row" style="margin-top:8px;gap:6px;flex-wrap:wrap">
+      <div class="row" id="chatHeadWa" style="margin-top:8px;gap:6px;flex-wrap:wrap">
         <button class="btn sm ghost" id="btnWaAsk">💬 اسأل انستنكت (واتساب)</button>
         <button class="btn sm ghost" id="btnWaAll">📨 ابعت المحادثة (واتساب)</button>
       </div>
@@ -191,7 +195,7 @@ textarea:focus,input:focus,select:focus{border-color:var(--acc2)}
 <div class="toast" id="toast"></div>
 <script>
 /* ---------- storage ---------- */
-const BUILD='2026-12-10-0620';
+const BUILD='2026-12-10-0715';
 const K='mm.keys.v1', M='mm.models.v1', P='mm.people.v1', C='mm.chat.v1', Q='mm.cmp.v1';
 const F='mm.fail.v1';
 const load=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
@@ -434,6 +438,42 @@ async function sseRead(res,onDelta,extract){
   }}
 }
 
+
+/* ---------- شيل كلام التفكير من أي رد قبل ما يظهر ---------- */
+function cleanReply(raw){
+ let t=String(raw==null?'':raw);
+ if(!t.trim()) return '';
+ t=t.replace(/<(think|thinking|analysis|scratchpad|reasoning|thought|reflection)[^>]*>[\s\S]*?(<\/\1>|$)/gi,'');
+ t=t.replace(/```(?:think|thinking|analysis|reasoning|scratchpad)[\s\S]*?(```|$)/gi,'');
+ const fm=t.match(/(?:final answer|final response|الإجابة النهائية|الإجابة|الرد النهائي|الجواب)\s*[:：]/i);
+ if(fm&&fm.index>0&&(t.length-fm.index)>20) t=t.slice(fm.index+fm[0].length);
+ const lines=t.split(/\n/);
+ const isMeta=(ln)=>{
+  const x=String(ln||'').trim();
+  if(!x) return false;
+  if(/^[-*•]?\s*\*\*\s*(user|context|role|constraints?|task|analysis|reasoning|plan|draft|final answer|answer|self[- ]?correction|check)\b/i.test(x)) return true;
+  if(/^(user'?s? (query|message|request|input)|context|role|constraints?|analysis|reasoning|thought process|scratchpad|plan|draft|self[- ]?correction|self[- ]?check|note to self)\s*[:\-–]/i.test(x)) return true;
+  if(/^(let me|i need to|i should|i'll|the user (asked|wants|said|is)|okay,? (so|let)|now i|first,? i|step \d+\s*[:\-])/i.test(x)) return true;
+  return false;
+ };
+ let lastMeta=-1, metaCount=0;
+ lines.forEach((ln,i)=>{ if(isMeta(ln)){ lastMeta=i; metaCount++; } });
+ if(lastMeta>=0){
+  const rest=lines.slice(lastMeta+1).join('\n').trim();
+  const firstMeta=isMeta(lines[0]||'');
+  if(rest.length>30&&(metaCount>=2||firstMeta)&&lastMeta<lines.length*0.85) t=rest;
+  else if(metaCount>=3&&lastMeta>=lines.length-2) return '';
+ }
+ t=t.replace(/^\s*(?:final answer|answer|الإجابة النهائية|الإجابة|الرد)\s*[:：]\s*/i,'');
+ return t.trim();
+}
+function markBad(prov,model){
+ if(!prov||!model)return;
+ const k=fk(prov,model);
+ fails[k]={n:99,bad:true,ts:Date.now(),msg:'رد بيرجّع تفكيره'};
+ save(F,fails);
+}
+
 function safeTurns(msgs){
  const out=[];
  (msgs||[]).forEach(m=>{
@@ -480,7 +520,7 @@ function normMsgs(msgs){
  if(out[out.length-1].role!=='user') out.push({role:'user',content:'لسه مستني ردك على اللي فوق.'});
  return out;
 }
-async function aiRaw(p,model,sys,msgs,onDelta){
+async function aiRaw(p,model,sys,msgs,onDelta,sig){
  const prov=p.prov,key=keys[prov];if(!key)throw mkErr(401,'مفيش مفتاح لـ '+PROV[prov].label);
  if(!model)throw mkErr(400,'اختار موديل لـ '+PROV[prov].label+' من الإعدادات');
  msgs=normMsgs(msgs);
@@ -494,7 +534,7 @@ async function aiRaw(p,model,sys,msgs,onDelta){
   }
   if(sys)body.systemInstruction={parts:[{text:sys}]};
   const r=await fetch(PROV.gemini.base+'/models/'+model+':streamGenerateContent?alt=sse&key='+encodeURIComponent(key),
-   {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+   {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:sig});
   if(!r.ok)throw mkErr(r.status,await errMsg(r));
   await sseRead(r,onDelta,j=>(j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts||[]).map(x=>x.text||'').join(''));
   return;
@@ -503,7 +543,7 @@ async function aiRaw(p,model,sys,msgs,onDelta){
  if(sys)arr.push({role:'system',content:sys});
  safeTurns(msgs).forEach(m=>arr.push({role:m.role,content:m.content}));
  if(PROV[prov].api==='anthropic'){
-  const r=await fetch(PROV[prov].base+'/v1/messages',{method:'POST',
+  const r=await fetch(PROV[prov].base+'/v1/messages',{method:'POST',signal:sig,
    headers:{'Content-Type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
    body:JSON.stringify({model,max_tokens:1024,system:sys||undefined,messages:arr,stream:true})});
   if(!r.ok)throw mkErr(r.status,await errMsg(r));
@@ -514,7 +554,7 @@ async function aiRaw(p,model,sys,msgs,onDelta){
   return;
  }
  if(PROV[prov].api==='cohere'){
-  const r=await fetch(PROV[prov].base+'/v2/chat',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},
+  const r=await fetch(PROV[prov].base+'/v2/chat',{method:'POST',signal:sig,headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},
    body:JSON.stringify({model,messages:arr,stream:true})});
   if(!r.ok)throw mkErr(r.status,await errMsg(r));
   await sseRead(r,onDelta,j=>{
@@ -525,7 +565,7 @@ async function aiRaw(p,model,sys,msgs,onDelta){
  }
  const headers={'Content-Type':'application/json',Authorization:'Bearer '+key};
  if(prov==='openrouter'){headers['HTTP-Referer']=location.origin;headers['X-Title']='Chat Motadaded';}
- const r=await fetch(PROV[prov].base+'/chat/completions',{method:'POST',headers,
+ const r=await fetch(PROV[prov].base+'/chat/completions',{method:'POST',headers,signal:sig,
   body:JSON.stringify({model,messages:arr,stream:true,temperature:0.7})});
  if(!r.ok)throw mkErr(r.status,await errMsg(r));
  await sseRead(r,onDelta,j=>{const c=j.choices&&j.choices[0];return (c&&c.delta&&c.delta.content)||'';});
@@ -542,7 +582,8 @@ async function errMsg(r){
 
 
 /* ---------- إعادة محاولة + بديل تلقائي + تحت الصيانة ---------- */
-const RETRY_WAITS=[5000,15000];
+const RETRY_WAITS=[1200,1500];
+const ATTEMPT_MS=20000;
 const MAINT_MS=30*60*1000, MAINT_HITS=2;
 let fails=load(F,{});
 const fk=(p,m)=>p+'|'+m;
@@ -554,7 +595,9 @@ function markFail(p,m,e){
 function markOk(p,m){const k=fk(p,m); if(fails[k]){delete fails[k]; save(F,fails);}}
 function inMaint(p,m){
  const r=fails[fk(p,m)];
- return !!(r&&r.n>=MAINT_HITS&&(Date.now()-(r.ts||0))<MAINT_MS);
+ if(!r) return false;
+ if(r.bad) return (Date.now()-(r.ts||0))<7*24*60*60*1000;
+ return !!(r.n>=MAINT_HITS&&(Date.now()-(r.ts||0))<MAINT_MS);
 }
 function maintCount(prov){return ((typeof lists!=='undefined'&&lists&&lists[prov])||[]).filter(m=>inMaint(prov,m)).length;}
 function sleep(ms){return new Promise(r=>setTimeout(r,ms));}
@@ -567,20 +610,28 @@ function retryable(e){
  const m=String((e&&e.message)||'').toLowerCase();
  return /load failed|failed to fetch|network|timeout|aborted|connection|offline|fetch/.test(m);
 }
+function famToken(m){
+ const s=String(m||'').toLowerCase().split('/').pop().replace(/:free$/,'');
+ return (s.match(/[a-z]+/)||[''])[0];
+}
 function chainFor(p,primary){
  const out=[],seen={};
+ const fam=famToken(primary);
  const add=(prov,model)=>{ if(!prov||!model||!keys[prov])return; const k=prov+'|'+model; if(seen[k])return; seen[k]=1; out.push({prov:prov,model:model}); };
  const pm=inMaint(p.prov,primary);
  if(!pm) add(p.prov,primary);
- const junk=/embed|whisper|tts|guard|moderation|rerank|aqa|imagen|veo/i;
- const ids=((lists[p.prov]||[])||[]).filter(m=>m&&!inMaint(p.prov,m)&&!junk.test(m));
- ids.filter(m=>/free/i.test(m)&&m!==primary).slice(0,2).forEach(m=>add(p.prov,m));
- ids.filter(m=>!/free/i.test(m)&&m!==primary).slice(0,1).forEach(m=>add(p.prov,m));
+ const junk=/embed|whisper|tts|guard|moderation|rerank|aqa|imagen|veo|thinking|reasoning|deepseek-r1|qwq|magistral|\br1\b|o1-|o3-|o4-/i;
+ const ids=((lists[p.prov]||[])||[]).filter(m=>m&&!inMaint(p.prov,m)&&!junk.test(m)&&m!==primary);
+ const sameFam=ids.filter(m=>fam&&String(m).toLowerCase().indexOf(fam)>-1);
+ sameFam.slice(0,2).forEach(m=>add(p.prov,m));
+ ids.filter(m=>/free/i.test(m)&&sameFam.indexOf(m)===-1).slice(0,1).forEach(m=>add(p.prov,m));
+ ids.filter(m=>!/free/i.test(m)&&sameFam.indexOf(m)===-1).slice(0,1).forEach(m=>add(p.prov,m));
  if(pm) add(p.prov,primary);
  Object.keys(PROV).filter(k=>keys[k]&&k!==p.prov).forEach(k=>{
   if(out.length>=5)return;
   const lid=((lists[k]||[])||[]).filter(m=>!inMaint(k,m)&&!junk.test(m));
-  const pick=lid.length?pickDefault(k,lid):'';
+  const famHit=fam?lid.find(m=>String(m).toLowerCase().indexOf(fam)>-1):'';
+  const pick=famHit||(lid.length?pickDefault(k,lid):'');
   if(pick) add(k,pick);
  });
  return out;
@@ -589,9 +640,21 @@ async function aiTry(prov,model,sys,msgs,onDelta,onReset,waits){
  waits=waits||[];
  let last=null;
  for(let i=0;i<=waits.length;i++){
-  try{ await aiRaw({prov:prov,model:model},model,sys,msgs,onDelta); markOk(prov,model); return true; }
+  const ctrl=(typeof AbortController!=='undefined')?new AbortController():null;
+  let to=null;
+  if(ctrl) to=setTimeout(()=>{try{ctrl.abort()}catch(e){}},ATTEMPT_MS);
+  try{
+   await aiRaw({prov:prov,model:model},model,sys,msgs,onDelta,ctrl?ctrl.signal:undefined);
+   if(to)clearTimeout(to);
+   markOk(prov,model); return true;
+  }
   catch(e){
+   if(to)clearTimeout(to);
    last=e;
+   const aborted=(e&&(e.name==='AbortError'||/abort/i.test(String(e.message||''))));
+   if(aborted){
+    const te=mkErr(408,'الموديل علّق ومردش في الوقت'); te.timeout=true; markFail(prov,model,te); throw te;
+   }
    if(!retryable(e)) throw e;
    if(i<waits.length){ if(onReset)onReset(waits[i]); await sleep(waits[i]); }
   }
@@ -1004,7 +1067,8 @@ async function askOne(q,whoId,el,round){
  const t0=performance.now();let txt='';
  const target=round?round.answers.find(a=>a.who===whoId):null;
  try{
-  const r=await aiStream(p,(p.sys||SYS_DEFAULT)+'\n\n'+PROJECT_SYS,[{role:'user',content:q}],d=>{txt+=d;body.textContent=txt;},{onReset:()=>{txt='';body.innerHTML='<span class="typing">السيرفر مشغول — بحاول تاني</span>';}});
+  const r=await aiStream(p,(p.sys||SYS_DEFAULT)+'\n\n'+PROJECT_SYS,[{role:'user',content:q}],d=>{txt+=d;body.textContent=cleanReply(txt);},{onReset:()=>{txt='';body.innerHTML='<span class="typing">السيرفر مشغول — بحاول تاني</span>';}});
+  txt=cleanReply(txt);
   if(target){target.text=txt;target.ms=performance.now()-t0;save(Q,cmpRounds);}
   body.textContent=txt||'(مفيش رد)';
   const tg=el.querySelector('.tag');
@@ -1051,6 +1115,15 @@ function updateComposer(){
  $('#msgBox').placeholder=p.kind==='ai'?'اكتب اللي '+p.name+' هيقوله...':'اكتب رسالة...';
  $('#btnSend').textContent='➤';
 }
+let headOpen=null;
+function updateChatHead(){
+ const h=document.getElementById('chatHead'); if(!h)return;
+ const open=(headOpen===null)?(!(chat&&chat.msgs&&chat.msgs.length)):headOpen;
+ h.classList.toggle('slim',!open);
+ const b=document.getElementById('chatHeadBody'); if(b)b.style.display=open?'':'none';
+ const w=document.getElementById('chatHeadWa'); if(w)w.style.display=open?'':'none';
+ const t=document.getElementById('btnHeadToggle'); if(t)t.textContent=open?'▴':'▾';
+}
 function renderChat(){
  const box=$('#msgs');box.innerHTML='';
  if(!chat.msgs.length){
@@ -1078,6 +1151,7 @@ function renderChat(){
   box.appendChild(d);
  });
  window.scrollTo({top:document.body.scrollHeight,behavior:'smooth'});
+ try{ updateChatHead(); }catch(e){}
 }
 function saveChat(){
  const copy={id:chat.id,msgs:chat.msgs.map(m=>{const o={who:m.who,whoName:m.whoName,whoEmoji:m.whoEmoji,whoColor:m.whoColor,text:m.text,ts:m.ts,model:m.model};if(m.via)o.via=m.via;if(m.note)o.note=m.note;if(m.tools&&m.tools.length)o.tools=m.tools;if(m.img)o.hasImg=true;return o;})};
@@ -1117,8 +1191,16 @@ async function replyAs1(p){
  const {sys,msgs}=buildCtx(p);
  try{
   const fullSys=sys+toolSys();
-  const r=await askWithTools(p,fullSys,msgs,t=>{box.textContent=t;},()=>{box.innerHTML='<span class="typing">السيرفر مشغول — بحاول تاني</span>';});
-  bubble.text=box.textContent=(r.text||'(مفيش رد)');
+  const paint=t=>{box.textContent=cleanReply(t);};
+  let r=await askWithTools(p,fullSys,msgs,paint,()=>{box.innerHTML='<span class="typing">السيرفر مشغول — بحاول تاني</span>';});
+  let clean=cleanReply(r.text);
+  if(!clean&&String(r.text||'').trim().length>40&&r.res){
+   markBad(r.res.prov,r.res.model);
+   r=await askWithTools(p,fullSys,msgs,paint,()=>{box.innerHTML='<span class="typing">بجرب موديل تاني</span>';});
+   clean=cleanReply(r.text);
+  }
+  if(!clean&&String(r.text||'').trim().length>40) clean='معلش، الرد جه مش مفهوم — جرّب تاني.';
+  bubble.text=box.textContent=(clean||'(مفيش رد)');
   if(r.used&&r.used.length){bubble.tools=r.used.map(u=>u.name);}
   if(r.res&&r.res.fallback){bubble.model=r.res.model;bubble.note='🔁 الرد جه من موديل تاني: '+PROV[r.res.prov].short+' — '+r.res.model;}
  }catch(e){bubble.text=errText(e);box.textContent=bubble.text;bubble.note='';bubble.tools=null;}
@@ -1349,6 +1431,11 @@ if(_ba&&_fi){
  _ba.onclick=()=>_fi.click();
  _fi.onchange=e=>{const fs=[...(e.target.files||[])];if(fs.length)addFiles(fs);e.target.value='';};
 }
+const _ht=$('#btnHeadToggle');
+if(_ht)_ht.onclick=()=>{
+ const open=(headOpen===null)?(!(chat&&chat.msgs&&chat.msgs.length)):headOpen;
+ headOpen=!open; updateChatHead();
+};
 $('#msgBox').addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey)){e.preventDefault();sendMsg();}});
 $('#msgBox').addEventListener('input',e=>{e.target.style.height='auto';e.target.style.height=Math.min(e.target.scrollHeight,120)+'px';});
 function confirmNew(){ if(!chat.msgs.length)return true; return window.confirm('تبدأ محادثة جديدة وتتمسح الرسائل اللي فاتت؟')===true; }
