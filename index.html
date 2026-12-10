@@ -199,7 +199,7 @@ textarea:focus,input:focus,select:focus{border-color:var(--acc2)}
 <div class="toast" id="toast"></div>
 <script>
 /* ---------- storage ---------- */
-const BUILD='2026-12-10-0715';
+const BUILD='2026-12-10-0730';
 const K='mm.keys.v1', M='mm.models.v1', P='mm.people.v1', C='mm.chat.v1', Q='mm.cmp.v1';
 const F='mm.fail.v1';
 const load=(k,d)=>{try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}};
@@ -241,20 +241,36 @@ const VIA={
  huggingface:['huggingface/'],
  fireworks:['fireworks/']
 };
-function viaModel(prov){
- if(!keys.openrouter)return '';
- const ids=(lists.openrouter||[]).filter(function(id){return /:free$/i.test(id);});
- if(!ids.length)return '';
+/* موديلات مجانية صالحة للشات من OpenRouter — بترتيب الأفضل */
+function orFree(){
+ const ids=(lists.openrouter||[]).filter(function(id){
+  return /:free$/i.test(id)&&!/reasoning|thinking|toolcall|whisper|tts|embed|rerank|guard|moderation|-vl|omni|image/i.test(id)&&!inMaint('openrouter',id);
+ });
+ const pref=[/gemma-4-31b/i,/nemotron-3-ultra/i,/muse/i,/flint/i,/lightning/i,/gemma-4-26b/i,/lfm/i];
+ const out=[];
+ pref.forEach(function(re){const h=ids.find(function(id){return re.test(id);}); if(h&&out.indexOf(h)<0)out.push(h);});
+ ids.forEach(function(id){if(out.indexOf(id)<0)out.push(id);});
+ return out;
+}
+function viaInfo(prov){
+ if(!keys.openrouter)return {model:'',same:false};
+ const ids=(lists.openrouter||[]).filter(function(id){return /:free$/i.test(id)&&!inMaint('openrouter',id);});
+ if(!ids.length)return {model:'',same:false};
  const pres=VIA[prov]||[];
  for(let i=0;i<pres.length;i++){
   const pre=String(pres[i]).toLowerCase();
   const hits=ids.filter(function(id){return id.toLowerCase().indexOf(pre)===0;});
   if(!hits.length)continue;
   const big=hits.find(function(id){return /(31b|32b|27b|70b|pro|large|max|ultra|550b)/i.test(id);});
-  return big||hits[0];
+  return {model:big||hits[0],same:true};
  }
- return '';
+ const pool=orFree();
+ if(!pool.length)return {model:'',same:false};
+ let h=0;const k=String(prov);
+ for(let i=0;i<k.length;i++)h=(h*31+k.charCodeAt(i))%9973;
+ return {model:pool[h%pool.length],same:false};
 }
+function viaModel(prov){return viaInfo(prov).model;}
 const ALTS=[
  {id:'alt_chatgpt',name:'بديل ChatGPT',emoji:'💬',color:'#10a37f',prov:'groq',
   prefer:['openai/gpt-oss-120b','openai/gpt-oss-20b'],match:/gpt-oss/i,
@@ -322,7 +338,9 @@ function syncPeople(){
  const imgPrev=people.find(p=>p.img);
  const imgPersona={id:'auto_image',name:(imgPrev&&imgPrev.name)||'نانو بنانا',emoji:(imgPrev&&imgPrev.emoji)||'🍌',color:'#eab308',kind:'ai',prov:'gemini',model:'',sys:'',img:true,auto:true};
  const autos=Object.keys(PROV).map(prov=>{
-  const prev=people.find(p=>p.auto&&!p.alt&&!p.img&&!p.inst&&(p.prov===prov||p.viaProv===prov));
+  const prev=people.find(p=>p.auto&&!p.alt&&!p.img&&!p.inst&&p.viaProv===prov)
+   ||people.find(p=>p.auto&&!p.alt&&!p.img&&!p.inst&&!p.viaProv&&p.prov===prov)
+   ||people.find(p=>p.auto&&!p.alt&&!p.img&&!p.inst&&p.prov===prov);
   const cfg=PROV[prov];
   const vm=keys[prov]?'':viaModel(prov);
   const useProv=(!keys[prov]&&vm)?'openrouter':prov;
@@ -1209,6 +1227,7 @@ async function replyAs1(p){
   bubble.text=box.textContent=(clean||'(مفيش رد)');
   if(r.used&&r.used.length){bubble.tools=r.used.map(u=>u.name);}
   if(r.res&&r.res.fallback){bubble.model=r.res.model;bubble.note='🔁 الرد جه من موديل تاني: '+PROV[r.res.prov].short+' — '+r.res.model;}
+  else if(p.viaProv&&!viaInfo(p.viaProv).same){bubble.model=(r.res&&r.res.model)||bubble.model;bubble.note='🔁 '+PROV[p.viaProv].short+' ملهاش موديل مجاني — الرد من موديل مجاني على OpenRouter: '+bubble.model;}
  }catch(e){bubble.text=errText(e);box.textContent=bubble.text;bubble.note='';bubble.tools=null;}
  saveChat();renderChat();
 }
@@ -1274,7 +1293,7 @@ function renderProvBox(){
  Object.entries(PROV).forEach(([id,cfg])=>{
   const on=!!keys[id];
   const vm=on?'':viaModel(id);
-  const status=on?'<span class="ok">مضبوط ✓</span>':(vm?'<span class="ok">عن طريق OpenRouter ✓</span>':'<span class="no">'+(lists[id]?'مفتاح مرفوض':'مش مضبوط')+'</span>');
+  const status=on?'<span class="ok">مضبوط ✓</span>':(vm?'<span class="ok">عن طريق OpenRouter ✓'+(viaInfo(id).same?'':' (موديل من عيلة تانية)')+'</span>':'<span class="no">'+(lists[id]?'مفتاح مرفوض':'مش مضبوط')+'</span>');
   const d=document.createElement('div');d.className='pr';
   d.innerHTML='<div class="top"><span style="color:'+cfg.color+'">●</span>'+cfg.label+(cfg.paid?' <span class="pill">مفتاح مدفوع</span>':'')+
    status+'</div>'+
