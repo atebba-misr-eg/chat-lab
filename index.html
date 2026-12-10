@@ -178,6 +178,10 @@ textarea:focus,input:focus,select:focus{border-color:var(--acc2)}
 
 <div class="composer" id="composer" style="display:none">
   <div class="asrow" id="attachBar" style="display:none;flex-wrap:wrap;gap:6px;padding:2px 2px 6px"></div>
+  <div id="turnBar" style="display:flex;gap:6px;padding:0 2px 6px">
+    <button class="btn sm" id="btnTurnAll2" style="padding:5px 10px;font-size:12.5px">🎭 دور الكل</button>
+    <button class="btn sm ghost" id="btnNewChat2" style="padding:5px 10px;font-size:12.5px">＋ محادثة جديدة</button>
+  </div>
   <div class="asrow" id="asRow"></div>
   <div class="crow">
     <button class="btn sm ghost" id="btnAttach" title="ارفع ملف">📎</button>
@@ -1123,6 +1127,8 @@ function updateChatHead(){
  const b=document.getElementById('chatHeadBody'); if(b)b.style.display=open?'':'none';
  const w=document.getElementById('chatHeadWa'); if(w)w.style.display=open?'':'none';
  const t=document.getElementById('btnHeadToggle'); if(t)t.textContent=open?'▴':'▾';
+ const ti=document.getElementById('chatTitle');
+ if(ti) ti.textContent=(chat&&chat.msgs&&chat.msgs.length)?('محادثة — '+chat.msgs.length+' رسالة'):'محادثة جديدة';
 }
 function renderChat(){
  const box=$('#msgs');box.innerHTML='';
@@ -1423,6 +1429,8 @@ $('#btnShareCmp').onclick=shareCmp;
 $('#btnClearQ').onclick=()=>{$('#qBox').value='';};
 $('#btnSend').onclick=sendMsg;
 $('#btnTurnAll').onclick=turnAll;
+const _ta2=$('#btnTurnAll2'); if(_ta2)_ta2.onclick=turnAll;
+const _nc2=$('#btnNewChat2'); if(_nc2)_nc2.onclick=()=>{ const b=$('#btnNewChat'); if(b)b.click(); };
 $('#btnNewChat').onclick=()=>{if(confirmNew()){chat={id:Date.now(),msgs:[]};saveChat();renderChat();}};
 $('#btnAddPersona').onclick=()=>openSettings('people');
 $('#btnBot').onclick=botReply;
